@@ -1,0 +1,8 @@
+{
+  "project_id": "autoLoop",
+  "task_id": "AL-505A",
+  "command_id": "SMOKE-MOBILE-001",
+  "session_generation": 1,
+  "kind": "ack_smoke",
+  "issue_number": 9
+}
