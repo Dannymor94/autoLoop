@@ -1,0 +1,9 @@
+{
+  "command_id": "SMOKE-WEB-003",
+  "issue_number": 5,
+  "kind": "ack_smoke",
+  "pr_number": 6,
+  "project_id": "autoLoop",
+  "session_generation": 1,
+  "task_id": "AL-502"
+}
