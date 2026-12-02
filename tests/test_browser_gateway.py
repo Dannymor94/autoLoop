@@ -37,7 +37,8 @@ assert.equal(m.manifest_version,3);
 assert.deepEqual(m.permissions,['activeTab','storage','clipboardWrite','alarms']);
 assert.deepEqual(m.host_permissions,['https://api.github.com/*']);
 assert.equal(m.content_scripts,undefined);
-assert.deepEqual(m.background,{service_worker:'worker.mjs',type:'module'});
+assert.deepEqual(m.background,{service_worker:'multi-worker.mjs',type:'module'});
+assert.equal(m.action.default_popup,'multi-popup.html');
 """
         subprocess.run(["node", "--input-type=module", "-e", code],
                        cwd=ROOT, check=True, timeout=20)
