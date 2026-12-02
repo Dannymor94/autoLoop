@@ -1,5 +1,6 @@
 import {chatRoute,register} from "./core.mjs";
-import {ready,commandText} from "./queue.mjs";
+import {IDS,ready,commandText} from "./queue.mjs";
+import {KEY} from "./polling.mjs";
 import {view,recoverReceipt} from "./view.mjs";
 const $=id=>document.getElementById(id);
 let busy=false,observation=null,version=0,actionError="";
@@ -44,8 +45,8 @@ async function render(){
  const done=q?.commands.filter(x=>x.state==="ACKED").length;
  $("routeState").textContent=!route?"Не подключён":exact?"Чат подключён":"Другой чат";
  $("routeState").dataset.match=String(exact);
- $("queueState").textContent=q?done+"/5"+(observation.error?" · ранее":""):"—/5";
- $("progress").value=done||0;
+ $("queueState").textContent=q?done+"/"+IDS.length+(observation.error?" · ранее":""):"—/"+IDS.length;
+ $("progress").max=IDS.length;$("progress").value=done||0;
  $("receiptState").textContent=c?.command_id||"Тестовая очередь";
  $("taskTitle").textContent=v.title;
  $("status").textContent=actionError||v.hint;
@@ -114,7 +115,7 @@ action("recover",()=>locked(async()=>{
 for(const id of ["confirm","recoverConfirm"])$(id).addEventListener("change",()=>{if(!busy)void safeRender()});
 chrome.storage.onChanged.addListener((changes,area)=>{
  if(area!=="local"||busy)return;
- if(changes.queueObservation)observation=changes.queueObservation.newValue||null;
+ if(changes[KEY])observation=changes[KEY].newValue||null;
  void safeRender();
 });
 busy=true;disable();
