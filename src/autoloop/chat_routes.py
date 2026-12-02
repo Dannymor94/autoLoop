@@ -22,9 +22,25 @@ def active_route(session, project_id):
                           .order_by(ChatRoute.generation.desc()).limit(1))
 
 
+def verified_checkpoint(session, project_id, digest=None):
+    query = select(Event).join(Task, Event.task_id == Task.id).where(Task.project_id == project_id, Event.event_type == "CHECKPOINT_SAVED").order_by(Event.seq.desc())
+    event = next((e for e in session.scalars(query) if digest is None or e.details.get("checkpoint_hash") == digest), None)
+    require(event is not None, "CHECKPOINT_MISSING")
+    data = dict(event.details)
+    recorded = data.pop("checkpoint_hash", None)
+    data.pop("checkpoint_id", None)
+    task = session.get(Task, event.task_id)
+    require(recorded == sha256_canonical(data) and (digest is None or digest == recorded)
+            and data.get("task_id") == task.id and data.get("attempt_id") == event.attempt_id
+            and event.attempt_id == task.current_attempt_id
+            and data.get("acceptance_spec_hash") == task.acceptance_spec_hash, "CHECKPOINT_STALE")
+    return event, recorded, data
+
+
 def route_snapshot(row):
     return {"project_id": row.project_id, "generation": row.generation,
-            "chat_url": row.chat_url, "reason": row.reason, "checkpoint_hash": row.checkpoint_hash}
+            "chat_url": row.chat_url, "reason": row.reason, "checkpoint_hash": row.checkpoint_hash,
+            "handoff_confirmed": row.handoff_confirmed}
 
 
 class ChatRoutes:
@@ -44,6 +60,7 @@ class ChatRoutes:
             require(session.get(Project, project_id) is not None, "UNKNOWN_PROJECT")
             current = active_route(session, project_id)
             require(expected_generation == (current.generation if current else 0), "STALE_GENERATION")
+            require(current is None or current.handoff_confirmed, "CHAT_HANDOFF_NOT_CONFIRMED")
             # Refuse reuse across project histories and alternate paths to the same chat.
             cid = ROUTE.fullmatch(chat_url).group(1).lower()
             require(not any(ROUTE.fullmatch(r.chat_url).group(1).lower() == cid
@@ -61,22 +78,29 @@ class ChatRoutes:
             else:
                 require(reason != "INITIAL" and isinstance(checkpoint_hash,str) and SHA.fullmatch(checkpoint_hash)
                         and checkpoint_hash != current.checkpoint_hash, "CHECKPOINT_REQUIRED")
-                events = list(session.scalars(select(Event).join(Task, Event.task_id == Task.id)
-                    .where(Task.project_id == project_id, Event.event_type == "CHECKPOINT_SAVED")
-                    .order_by(Event.seq.desc()).limit(1)))
-                require(len(events) == 1, "CHECKPOINT_MISSING")
-                event = events[0]
-                data = dict(event.details)
-                digest = data.pop("checkpoint_hash", None)
-                data.pop("checkpoint_id", None)
-                task = session.get(Task, event.task_id)
-                require(digest == checkpoint_hash == sha256_canonical(data)
-                        and data.get("task_id") == task.id
-                        and data.get("attempt_id") == event.attempt_id
-                        and data.get("acceptance_spec_hash") == task.acceptance_spec_hash
-                        and event.occurred_at >= current.created_at, "CHECKPOINT_STALE")
+                event, recorded, _ = verified_checkpoint(session, project_id)
+                require(recorded == checkpoint_hash and event.occurred_at >= current.created_at, "CHECKPOINT_STALE")
             row = ChatRoute(project_id=project_id, generation=expected_generation+1,
-                            chat_url=chat_url, reason=reason, checkpoint_hash=checkpoint_hash)
+                            chat_url=chat_url, reason=reason, checkpoint_hash=checkpoint_hash,
+                            handoff_confirmed=current is None)
             session.add(row)
             session.flush()
             return route_snapshot(row)
+
+    def checkpoint_for_handoff(self, project_id, generation):
+        with Session(self.engine) as session:
+            route = active_route(session, project_id)
+            require(route is not None and type(generation) is int and route.generation == generation, "STALE_GENERATION")
+            require(route.checkpoint_hash is not None and not route.handoff_confirmed, "NO_PENDING_HANDOFF")
+            _, digest, data = verified_checkpoint(session, project_id, route.checkpoint_hash)
+            return {"project_id": project_id, "generation": generation, "checkpoint_hash": digest, "checkpoint": data}
+
+    def confirm_handoff(self, project_id, generation, checkpoint_hash):
+        with write_tx(self.engine) as session:
+            route = active_route(session, project_id)
+            require(route is not None and type(generation) is int and route.generation == generation, "STALE_GENERATION")
+            require(route.checkpoint_hash is not None and checkpoint_hash == route.checkpoint_hash, "CHECKPOINT_MISMATCH")
+            if not route.handoff_confirmed:
+                verified_checkpoint(session, project_id, checkpoint_hash)
+                route.handoff_confirmed = True
+            return route_snapshot(route)
