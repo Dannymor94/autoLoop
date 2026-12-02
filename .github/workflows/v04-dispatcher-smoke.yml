@@ -1,0 +1,55 @@
+name: v0.4 isolated dispatcher smoke
+
+on:
+  push:
+    branches: [feat/al-510-dispatcher-v040]
+  pull_request:
+    branches: [feat/al-504-multiproject-v030]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Dispatcher and Gateway regressions
+        run: |
+          python -m unittest discover -s tests -p 'test_v04_smoke.py' -v
+          python -m unittest discover -s tests -p 'test_browser*.py' -v
+          python -m unittest discover -s tests -p 'test_multi_queue.py' -v
+
+  disposable-live:
+    needs: offline
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/feat/al-510-dispatcher-v040' && github.actor == 'Dannymor94' && github.actor_id == '129791508' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      issues: read
+    concurrency:
+      group: autoloop-v04-disposable-fixtures
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Concurrent CAS and ACK-only reconciliation (fixed fixtures)
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/v04_smoke.py
