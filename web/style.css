@@ -27,3 +27,11 @@ label { font-size: 14px; color: #b9c6dd; }
 .notice { min-height: 20px; margin-top: 16px; color: #94e1bc; font-size: 14px; }
 footer { border-top: 1px solid #2a3549; margin-top: 48px; padding-top: 18px; }
 @media (max-width: 480px) { .heading-row { align-items: flex-start; flex-direction: column; } .toolbar { align-items: flex-start; } .card, .task { padding: 16px; } button { font-size: 14px; } }
+
+#gateway-panel { margin-top: 20px; }
+#gateway-panel select, #gateway-panel textarea { width: 100%; margin: 8px 0 14px; padding: 12px; font: inherit; background: #101622; color: #fff; border: 1px solid #53617c; border-radius: 10px; }
+#gateway-panel a { color: #9dc8ff; overflow-wrap: anywhere; display: inline-block; padding: 10px 0; }
+#gateway-panel details { margin: 12px 0; }
+#gateway-panel summary { cursor: pointer; margin-bottom: 10px; }
+#gateway-commands { display: grid; gap: 10px; margin: 12px 0; }
+#gateway-panel button { max-width: 100%; white-space: normal; }
