@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "epoch": "al504-smoke-1",
-  "revision": 9,
+  "revision": 10,
   "commands": [
     {
       "command_id": "SMOKE-MP-1-1",
@@ -35,9 +35,9 @@
       "project_id": "demo-A",
       "session_generation": 1,
       "depends_on": "SMOKE-MP-2-1",
-      "state": "CLAIMED",
+      "state": "ACKED",
       "claim_id": "claim-mp-2-2-b9e64c17",
-      "evidence_comment_id": null
+      "evidence_comment_id": 7355226601
     },
     {
       "command_id": "SMOKE-MP-3-1",
