@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "revision": 0,
+  "revision": 1,
   "commands": [
     {
       "command_id": "SMOKE-DYN-001",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": null,
-      "state": "READY",
-      "claim_id": null,
+      "state": "CLAIMED",
+      "claim_id": "claim-dyn-001-bf7c2d40",
       "evidence_comment_id": null
     },
     {
