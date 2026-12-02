@@ -66,7 +66,8 @@ class GatewayDelivery:
                 and payload_digest == outbox.payload_hash, "GATEWAY_IDENTITY_MISMATCH")
         route = active_route(session, project_id)
         if self.route_pilot or route is not None:
-            require(route is not None and type(generation) is int and generation == route.generation, "STALE_OR_MISSING_CHAT_GENERATION")
+            require(route is not None and type(generation) is int and generation == route.generation
+                    and outbox.payload.get("generation") == generation, "STALE_OR_MISSING_CHAT_GENERATION")
         return outbox, receipt
 
     def _metadata(self, outbox, task, record):
@@ -91,7 +92,7 @@ class GatewayDelivery:
                     continue
                 row = self._metadata(outbox, task, session.get(RunnerSession, outbox.request_id))
                 route = active_route(session, task.project_id)
-                if self.route_pilot and route is None:
+                if self.route_pilot and (route is None or outbox.payload.get("generation") != route.generation):
                     continue
                 if route is not None:
                     row.update(generation=route.generation, chat_url=route.chat_url)
