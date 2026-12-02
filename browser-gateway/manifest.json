@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "autoLoop Gateway — Smoke",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Owner-confirmed GitHub queue handoff; no chat page access.",
   "permissions": [
     "activeTab",
@@ -13,10 +13,10 @@
     "https://api.github.com/*"
   ],
   "action": {
-    "default_popup": "popup.html"
+    "default_popup": "multi-popup.html"
   },
   "background": {
-    "service_worker": "worker.mjs",
+    "service_worker": "multi-worker.mjs",
     "type": "module"
   }
 }
