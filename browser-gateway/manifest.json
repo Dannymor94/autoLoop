@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "autoLoop Gateway — Smoke",
+  "version": "0.1.1",
+  "description": "Owner-confirmed GitHub command handoff; no chat page access.",
+  "permissions": [
+    "activeTab",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "https://raw.githubusercontent.com/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}
