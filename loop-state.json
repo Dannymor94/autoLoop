@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "epoch": "al514-loop-1",
+  "revision": 0,
+  "rounds": [
+    {
+      "round": 1,
+      "state": "WAITING",
+      "claim": null,
+      "result": null,
+      "ack": null
+    },
+    {
+      "round": 2,
+      "state": "WAITING",
+      "claim": null,
+      "result": null,
+      "ack": null
+    },
+    {
+      "round": 3,
+      "state": "WAITING",
+      "claim": null,
+      "result": null,
+      "ack": null
+    }
+  ]
+}
