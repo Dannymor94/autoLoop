@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "revision": 0,
+  "commands": [
+    {
+      "command_id": "SMOKE-DYN-001",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": null,
+      "state": "READY",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-DYN-002",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": "SMOKE-DYN-001",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-DYN-003",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": "SMOKE-DYN-002",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-DYN-004",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": "SMOKE-DYN-003",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-DYN-005",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": "SMOKE-DYN-004",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    }
+  ]
+}
