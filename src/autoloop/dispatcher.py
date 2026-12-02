@@ -178,7 +178,11 @@ class Dispatcher:
                 busy = session.scalar(select(Task).where(Task.project_id == project_id, Task.state.in_(("RUNNING","VERIFYING","MERGING"))).limit(1))
                 if busy is not None:
                     raise DispatchRejected("PROJECT_BUSY")
+            from autoloop.chat_routes import active_route
             for task in session.scalars(query.order_by(Task.created_at, Task.id)).all():
+                route = active_route(session, task.project_id)
+                if route is not None and not route.handoff_confirmed:
+                    continue
                 if not self._dependencies_done(session, task):
                     continue
                 lease = session.get(Lease, task.id)
@@ -283,6 +287,10 @@ class Dispatcher:
             task = self._require_task(session, task_id)
             if task.state != "BLOCKED" or task.block_reason != "OWNER_STOP":
                 raise DispatchRejected("NOT_OWNER_STOP")
+            from autoloop.chat_routes import active_route
+            route = active_route(session, task.project_id)
+            if route is not None and not route.handoff_confirmed:
+                raise DispatchRejected("CHAT_HANDOFF_NOT_CONFIRMED")
             lease = session.get(Lease, task.id)
             if lease is not None and lease.worker_id is not None:
                 raise DispatchRejected("LEASE_STILL_ACTIVE")
