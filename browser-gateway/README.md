@@ -1,6 +1,8 @@
 # Gateway v0.2.1
 
-Update in place, keep browser storage. Compact single-project popup, explicit interrupted-copy recovery, background worker owns queue observation, backoff and revision guards. Existing completed AL-503 ledger remains read-only. See [AL-508](../docs/AL-508_GATEWAY.md).\n\n# Browser Gateway v0.2.0
+Update in place, keep browser storage. Compact single-project popup, explicit interrupted-copy recovery, background worker owns queue observation, backoff and revision guards. Uses separate two-command AL-508 smoke fixture; the completed AL-503 ledger remains unchanged. See [AL-508](../docs/AL-508_GATEWAY.md).
+
+# Browser Gateway v0.2.0
 
 Current installation and smoke protocol: [AL-503](../docs/AL-503_BROWSER_QUEUE.md). This version supersedes the fixed v0.1 command. Update existing unpacked directory in place and reload, preserving route and receipts. New permission: alarms and GitHub REST host. No chat DOM or automatic submission. Central ledger is public synthetic data only.
 
