@@ -12,6 +12,8 @@ BRANCH = "smoke/al-503-queue"
 OWNER = "Dannymor94"
 ISSUE = 11
 IDS = [f"SMOKE-DYN-{i:03d}" for i in range(1, 6)]
+PROFILES = {"al503": (BRANCH, ISSUE, tuple(IDS)),
+            "al508": ("smoke/al-508-queue", 13, ("SMOKE-UX-001", "SMOKE-UX-002"))}
 FIELDS = {"command_id", "project_id", "session_generation", "depends_on",
           "state", "claim_id", "evidence_comment_id"}
 
@@ -21,21 +23,22 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def validate(q):
+def validate(q, profile="al503"):
+    _, _, ids = PROFILES[profile]
     require(isinstance(q, dict) and set(q) == {"schema", "revision", "commands"},
             "INVALID_QUEUE")
     require(type(q["schema"]) is int and q["schema"] == 1 and
             type(q["revision"]) is int and 0 <= q["revision"] <= 100,
             "INVALID_REVISION")
     commands = q["commands"]
-    require(isinstance(commands, list) and len(commands) == len(IDS), "INVALID_COUNT")
+    require(isinstance(commands, list) and len(commands) == len(ids), "INVALID_COUNT")
     prior = True
     claims, evidence = set(), set()
     for i, c in enumerate(commands):
-        require(isinstance(c, dict) and set(c) == FIELDS and c["command_id"] == IDS[i]
+        require(isinstance(c, dict) and set(c) == FIELDS and c["command_id"] == ids[i]
                 and c["project_id"] == "autoLoop" and type(c["session_generation"]) is int
                 and c["session_generation"] == 1
-                and c["depends_on"] == (IDS[i-1] if i else None), "INVALID_IDENTITY")
+                and c["depends_on"] == (ids[i-1] if i else None), "INVALID_IDENTITY")
         s, claim, ev = c["state"], c["claim_id"], c["evidence_comment_id"]
         require(s in (("READY", "CLAIMED", "UNKNOWN", "ACKED") if prior else ("WAITING",)), "INVALID_SEQUENCE")
         if s in ("CLAIMED", "UNKNOWN", "ACKED"):
@@ -53,12 +56,13 @@ def validate(q):
     return q
 
 
-def transition(q, operation, command_id, claim_id, evidence_id=None):
+def transition(q, operation, command_id, claim_id, evidence_id=None, *, profile="al503"):
     """Pure transition. Caller must CAS the returned snapshot before side effects."""
-    validate(q)
+    validate(q, profile)
+    _, _, ids = PROFILES[profile]
     result = copy.deepcopy(q)
-    require(command_id in IDS, "UNKNOWN_COMMAND")
-    c = result["commands"][IDS.index(command_id)]
+    require(command_id in ids, "UNKNOWN_COMMAND")
+    c = result["commands"][ids.index(command_id)]
     if operation == "claim":
         require(c["state"] == "READY", "NOT_READY")
         c.update(state="CLAIMED", claim_id=claim_id)
@@ -69,13 +73,13 @@ def transition(q, operation, command_id, claim_id, evidence_id=None):
             c["state"] = "UNKNOWN"
         else:
             c.update(state="ACKED", evidence_comment_id=evidence_id)
-            i = IDS.index(command_id)
-            if i+1 < len(IDS):
+            i = ids.index(command_id)
+            if i+1 < len(ids):
                 result["commands"][i+1]["state"] = "READY"
     else:
         raise ValueError("UNKNOWN_OPERATION")
     result["revision"] += 1
-    return validate(result)
+    return validate(result, profile)
 
 
 def request(path, token, body=None):
@@ -94,43 +98,50 @@ def request(path, token, body=None):
         return json.load(response)
 
 
-def load(token):
-    file = request("/contents/queue.json?ref="+BRANCH, token)
+def load(token, profile="al503"):
+    branch, _, _ = PROFILES[profile]
+    file = request("/contents/queue.json?ref="+branch, token)
     require(file.get("encoding") == "base64" and re.fullmatch(r"[a-f0-9]{40}", file.get("sha","")), "BAD_BLOB")
-    return validate(json.loads(base64.b64decode(file["content"]))), file["sha"]
+    return validate(json.loads(base64.b64decode(file["content"])), profile), file["sha"]
 
 
-def verify_comment(comment, command_id, claim_id, evidence_id):
+def verify_comment(comment, command_id, claim_id, evidence_id, profile="al503"):
+    _, issue, _ = PROFILES[profile]
     require(comment.get("id") == evidence_id and comment.get("user",{}).get("login") == OWNER
-            and comment.get("issue_url") == API+"/issues/"+str(ISSUE)
+            and comment.get("issue_url") == API+"/issues/"+str(issue)
             and comment.get("body") == f"AUTOLOOP_ACK {command_id} {claim_id}", "UNVERIFIED_ACK")
 
 
-def execute(token, operation, command_id, claim_id, evidence_id=None):
-    q, sha = load(token)
+def execute(token, operation, command_id, claim_id, evidence_id=None, *, profile="al503"):
+    branch, _, _ = PROFILES[profile]
+    q, sha = load(token, profile)
     if operation == "ack":
         require(type(evidence_id) is int and evidence_id > 0, "EVIDENCE_REQUIRED")
         verify_comment(request("/issues/comments/"+str(evidence_id), token),
-                       command_id, claim_id, evidence_id)
-    new = transition(q, operation, command_id, claim_id, evidence_id)
+                       command_id, claim_id, evidence_id, profile)
+    new = transition(q, operation, command_id, claim_id, evidence_id, profile=profile)
     payload = base64.b64encode((json.dumps(new, indent=2)+"\n").encode()).decode()
     # GitHub contents API uses the old blob SHA as compare-and-swap.
     # Any conflict/timeout propagates; do not blindly retry or execute.
-    request("/contents/queue.json", token, {"branch":BRANCH,"sha":sha,
-            "message":f"test(AL-503): {operation} {command_id}","content":payload})
+    request("/contents/queue.json", token, {"branch":branch,"sha":sha,
+            "message":f"test({profile.upper()}): {operation} {command_id}","content":payload})
+    # Never report success without reconciling the exact committed snapshot.
+    observed, _ = load(token, profile)
+    require(observed == new, "POST_WRITE_RECONCILIATION_REQUIRED")
     return new
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("operation", choices=["show","claim","ack","unknown"])
+    p.add_argument("--profile", choices=sorted(PROFILES), default="al503")
     p.add_argument("--command-id")
     p.add_argument("--claim-id")
     p.add_argument("--evidence-id", type=int)
     a = p.parse_args()
     token = os.environ.get("GITHUB_TOKEN")
     require(bool(token), "GITHUB_TOKEN_REQUIRED")
-    q = load(token)[0] if a.operation == "show" else execute(token,a.operation,a.command_id,a.claim_id,a.evidence_id)
+    q = load(token, a.profile)[0] if a.operation == "show" else execute(token,a.operation,a.command_id,a.claim_id,a.evidence_id,profile=a.profile)
     print(json.dumps(q, indent=2))
 
 
