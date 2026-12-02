@@ -20,6 +20,7 @@ async function api(path, { method = "GET", body = null } = {}) {
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
+    if (response.status === 401) { csrf = null; showAuthenticated(false); }
     throw new Error(error.error || error.detail || `HTTP ${response.status}`);
   }
   return response.json();
@@ -90,7 +91,8 @@ function renderTask(task) {
 }
 
 async function refresh() {
-  const tasks = await api("/api/tasks");
+  let tasks;
+  try { tasks = await api("/api/tasks"); } catch (error) { clearGateway(); $("gateway-panel").hidden=true; throw error; }
   const target = $("tasks");
   target.replaceChildren(...tasks.map(renderTask));
   await refreshGateway(tasks);
@@ -123,7 +125,7 @@ $("logout").addEventListener("click", async () => {
 });
 $("refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message)));
 setInterval(() => { if (csrf) refresh().catch((error) => notice(error.message)); }, 5000);
-let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, visibleReceipt = null;
+let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, gatewayReadEpoch = 0, visibleReceipt = null;
 function clearGateway() {
   gatewayEpoch++;
   visibleReceipt = null;
@@ -144,7 +146,24 @@ function renderGateway() {
     link.textContent = "Открыть чат · поколение "+route.generation;
   } else link.textContent = "Чат не привязан";
   $("gateway-route").replaceChildren(link);
-  $("gateway-claim").disabled = gatewayBusy || !route || !gatewayTasks.some(t=>t.project_id===project && t.state==="READY");
+  if(route && !route.handoff_confirmed){
+    const note=document.createElement("p");note.textContent="Перенос контекста не подтверждён. Новые задачи заблокированы.";
+    const show=button("Показать checkpoint",()=>gatewayAction(async()=>{
+      clearGateway();const epoch=gatewayEpoch,key=csrf;
+      const data=await api("/api/gateway/routes/"+encodeURIComponent(project)+"/checkpoint?generation="+route.generation);
+      if(epoch!==gatewayEpoch||csrf!==key||$("gateway-project").value!==project)return;
+      if(data.generation!==route.generation||data.project_id!==project||data.checkpoint_hash!==route.checkpoint_hash)throw new Error("Checkpoint не совпал");
+      $("gateway-payload").value=JSON.stringify(data,null,2);$("gateway-payload").hidden=false;$("gateway-clear").hidden=false;
+      notice("Перенесите checkpoint в новый чат вручную. После подтверждения можно продолжать работу.");
+    }));
+    const done=button("Подтвердить перенос",()=>gatewayAction(async()=>{
+      if(!confirm("Подтверждаете, что checkpoint перенесён именно в новый чат?"))return;
+      await api("/api/gateway/routes/"+encodeURIComponent(project)+"/handoff",{method:"POST",body:{generation:route.generation,checkpoint_hash:route.checkpoint_hash,confirmed:true}});
+      clearGateway();notice("Перенос подтверждён.");
+    }));
+    show.disabled=done.disabled=gatewayBusy;$("gateway-route").append(note,show,done);
+  }
+  $("gateway-claim").disabled = gatewayBusy || !route || !route.handoff_confirmed || !gatewayTasks.some(t=>t.project_id===project && t.state==="READY");
   $("gateway-bind").disabled = gatewayBusy || !project;
   $("gateway-commands").replaceChildren(...gatewayRows.filter(r=>r.project_id===project).map(row=>{
     const item=document.createElement("article"); item.className="task";
@@ -160,8 +179,12 @@ function renderGateway() {
         if(result.request_id!==row.request_id||result.payload_digest!==row.payload_digest||result.payload?.generation!==row.generation||
            result.payload?.project_id!==row.project_id||result.payload?.attempt_id!==row.attempt_id||result.payload?.fencing_token!==row.fencing_token)
           throw new Error("Идентичность ответа не совпала; нужна сверка");
+        const bytes=new TextEncoder().encode(result.payload.instructions);
+        const digest=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",bytes)),x=>x.toString(16).padStart(2,"0")).join("");
+        if(epoch!==gatewayEpoch||csrf!==key||$("gateway-project").value!==row.project_id)return;
+        if(digest!==result.payload.instructions_hash)throw new Error("Хеш текста не совпал");
         visibleReceipt=row.request_id;
-        $("gateway-payload").value=result.payload.instructions;
+        $("gateway-payload").value="AUTOLOOP HANDOFF · "+row.project_id+" · generation "+row.generation+"\nrequest_id: "+row.request_id+"\nattempt_id: "+row.attempt_id+"\nfencing_token: "+row.fencing_token+"\n\n"+result.payload.instructions;
         $("gateway-payload").hidden=false; $("gateway-clear").hidden=false;
         notice("Скопируйте текст вручную в указанный чат. После отправки подтвердите доставку. Не отправляйте дважды.");
       })); b.disabled=gatewayBusy;item.append(b);
@@ -177,11 +200,11 @@ function renderGateway() {
   }));
 }
 async function refreshGateway(tasks){
-  if(gatewayBusy)return;
-  const key=csrf;
+  if(gatewayBusy || !csrf)return;
+  const key=csrf, epoch=++gatewayReadEpoch;
   try{
     const [routes,rows]=await Promise.all([api("/api/gateway/routes"),api("/api/gateway/commands")]);
-    if(!csrf || csrf!==key)return;
+    if(!csrf || csrf!==key || epoch!==gatewayReadEpoch || gatewayBusy)return;
     gatewayRoutes=routes;gatewayRows=rows;gatewayTasks=tasks;
     const select=$("gateway-project"),previous=select.value;
     const projects=[...new Set([...tasks.map(t=>t.project_id),...routes.map(r=>r.project_id)])].sort();
@@ -189,10 +212,10 @@ async function refreshGateway(tasks){
     if(projects.includes(previous))select.value=previous;
     if(visibleReceipt&&!rows.some(r=>r.request_id===visibleReceipt&&r.project_id===select.value&&r.delivery_state==="RECONCILE_REQUIRED"))clearGateway();
     $("gateway-panel").hidden=false;renderGateway();
-  }catch(error){clearGateway();gatewayRoutes=[];gatewayRows=[];gatewayTasks=[];$("gateway-panel").hidden=true;}
+  }catch(error){if(epoch!==gatewayReadEpoch)return;clearGateway();gatewayRoutes=[];gatewayRows=[];gatewayTasks=[];$("gateway-panel").hidden=true;}
 }
 async function gatewayAction(fn){
-  if(gatewayBusy||!csrf)return;gatewayBusy=true;renderGateway();
+  if(gatewayBusy||!csrf)return;gatewayReadEpoch++;gatewayBusy=true;renderGateway();
   try{await fn();}catch(error){clearGateway();notice("Операция не подтверждена: "+error.message+"; проверьте состояние, не повторяйте отправку.");}
   finally{gatewayBusy=false;if(csrf)await refresh().catch(error=>{clearGateway();notice(error.message);});}
 }
