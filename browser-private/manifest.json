@@ -1,0 +1,16 @@
+{
+  "manifest_version": 3,
+  "name": "autoLoop Private Pilot",
+  "version": "0.6.0",
+  "description": "Opt-in loopback owner handoff; manual send only.",
+  "permissions": [
+    "activeTab",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://127.0.0.1/*"
+  ],
+  "action": {
+    "default_popup": "popup.html"
+  }
+}
