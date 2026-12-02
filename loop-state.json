@@ -1,17 +1,24 @@
 {
   "schema": 1,
   "epoch": "al514-loop-1",
-  "revision": 2,
+  "revision": 3,
   "rounds": [
     {
       "round": 1,
-      "state": "CLAIMED",
+      "state": "RESULT",
       "claim": {
         "input_commit": "5f3aadafde113928f35ca3f8f7bf88c51c702255",
         "run_id": 46966001364,
         "run_attempt": 1
       },
-      "result": null,
+      "result": {
+        "value": {
+          "check": "triangular-sum",
+          "n": 1,
+          "value": 1
+        },
+        "sha256": "8cf925f1dce9d93e95f3d67288e388d219ab6e80c0d1314e23cfffc0d7ee32b2"
+      },
       "ack": null
     },
     {
