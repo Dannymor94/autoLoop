@@ -92,3 +92,22 @@ class BrowserQueueTests(unittest.TestCase):
         c={"id":123,"user":{"login":bq.OWNER},"issue_url":bq.API+"/issues/13","body":f"AUTOLOOP_ACK {ids[0]} {claim}"}
         bq.verify_comment(c,ids[0],claim,123,"al508")
         with self.assertRaises(ValueError):bq.verify_comment(c,ids[0],claim,123,"al503")
+
+    def test_ack_only_reconciler(self):
+        cid=bq.IDS[0];claim="claim-smoke-000001"
+        q=bq.transition(seed(),"claim",cid,claim)
+        comment={"id":123,"user":{"login":bq.OWNER},"issue_url":bq.API+"/issues/11","body":f"AUTOLOOP_ACK {cid} {claim}"}
+        new=bq.transition(q,"ack",cid,claim,123)
+        with patch.object(bq,"load",return_value=(q,"a"*40)),patch.object(bq,"request",return_value=[comment]),patch.object(bq,"execute",return_value=new) as ex:
+            self.assertEqual(bq.reconcile("fake",profile="al503")["result"],"ACK_RECONCILED")
+            ex.assert_called_once_with("fake","ack",cid,claim,123,profile="al503")
+        for comments in ([],[comment,comment],[{**comment,"user":{"login":"other"}}]):
+            with patch.object(bq,"load",return_value=(q,"a"*40)),patch.object(bq,"request",return_value=comments),patch.object(bq,"execute") as ex:
+                if not comments:
+                    self.assertEqual(bq.reconcile("fake",profile="al503")["result"],"WAITING_FOR_ACK")
+                else:
+                    with self.assertRaises(ValueError):bq.reconcile("fake",profile="al503")
+                ex.assert_not_called()
+        with patch.object(bq,"load",return_value=(seed(),"a"*40)),patch.object(bq,"request") as req:
+            self.assertEqual(bq.reconcile("fake",profile="al503")["result"],"NO_PENDING_ACK")
+            req.assert_not_called()
