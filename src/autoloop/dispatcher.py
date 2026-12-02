@@ -229,6 +229,30 @@ class Dispatcher:
             task, attempt, lease = self._validate_attempt(session, task_id=task_id, attempt_id=attempt_id, fencing_token=fencing_token)
             if task.state != "RUNNING":
                 raise DispatchRejected("TASK_NOT_RUNNING")
+            # Stop and completion must arbitrate in the same writer transaction.
+            if session.scalar(select(CommandReceipt).where(
+                    CommandReceipt.task_id == task_id,
+                    CommandReceipt.operation == "STOP",
+                    CommandReceipt.status == "STOP_PENDING").limit(1)) is not None:
+                raise DispatchRejected("OWNER_STOP_PENDING")
+            if attempt.worker_id == "browser-gateway":
+                raise DispatchRejected("BROWSER_EXECUTION_EVIDENCE_NOT_IMPLEMENTED")
+            if attempt.worker_id == "offline-wrapper":
+                events = [e for e in session.scalars(select(Event).where(
+                    Event.task_id == task_id, Event.attempt_id == attempt_id,
+                    Event.event_type == "WRAPPER_EXIT_RECORDED"))]
+                if len(events) != 1 or events[0].details.get("artifact_hash") != artifact_hash:
+                    raise DispatchRejected("WRAPPER_EXIT_EVIDENCE_REQUIRED")
+                request_id = events[0].details.get("request_id")
+                record = session.get(RunnerSession, request_id)
+                outbox = session.scalar(select(Outbox).where(Outbox.request_id == request_id))
+                receipt = session.get(CommandReceipt, request_id)
+                if (record is None or record.attempt_id != attempt_id or record.status != "WRAPPER_FINISHED"
+                        or outbox is None or outbox.task_id != task_id or outbox.attempt_id != attempt_id
+                        or outbox.operation != "START" or outbox.status != "DELIVERED"
+                        or receipt is None or receipt.status != "DELIVERED"
+                        or receipt.task_id != task_id or receipt.payload_hash != outbox.payload_hash):
+                    raise DispatchRejected("WRAPPER_EXIT_EVIDENCE_REQUIRED")
             attempt.status = "COMPLETED"
             attempt.outcome_hash = artifact_hash
             lease.worker_id = None
