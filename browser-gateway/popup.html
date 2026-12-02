@@ -1,16 +1,14 @@
 <!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><title>autoLoop Gateway</title>
-<style>
-*{box-sizing:border-box}body{font:13px system-ui;width:310px;margin:10px;color:#17212b;background:#fff}h1{font-size:19px;margin:0 0 3px}small{color:#555;font-size:12px}button,input,textarea{font:inherit;padding:6px}button{width:100%;margin:3px 0;cursor:pointer}button:disabled{opacity:.55;cursor:default}input[type=text],textarea{width:100%}textarea{height:80px;resize:none}label{display:block;margin:5px 0}#status,#routeState,#receiptState,#queueState{margin:4px 0;overflow-wrap:anywhere}#status{padding:7px;background:#eef3f8;border-radius:6px;max-height:70px;overflow:auto}#status[data-error="true"]{background:#ffeadf;color:#842700}#routeState,#receiptState{font-weight:600}hr{margin:6px 0}.row{display:flex;gap:6px}.row button{flex:1}
-</style></head>
-<body><h1>autoLoop Gateway</h1><small>v0.2.0 · тестовая очередь · ручная отправка</small>
-<p id="status" role="status" aria-live="polite">Проверка GitHub…</p>
-<p id="queueState">Очередь: UNKNOWN</p><p id="routeState">Маршрут: проверка</p><p id="receiptState">Команда: проверка</p>
-<label>Проект <input id="alias" type="text" value="autoLoop" maxlength="64"></label>
-<label><input id="confirm" type="checkbox"> Это нужный проект и рабочий чат</label>
-<div class="row"><button id="bind" disabled>Привязать чат</button><button id="open" disabled>Открыть чат</button></div>
-<hr><button id="fetch" disabled>Обновить очередь GitHub</button>
-<label>Следующая команда<textarea id="preview" readonly></textarea></label>
-<button id="copy" disabled>Скопировать в нужном чате</button>
-<small>Вставьте и отправьте вручную. Центральный claim/ACK — только в GitHub.</small>
-<script type="module" src="popup.mjs"></script></body></html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>autoLoop Gateway</title><link rel="stylesheet" href="popup.css"></head>
+<body><header><span class="logo" aria-hidden="true">↻</span><div><h1>autoLoop</h1><small>Gateway · v0.2.1 · тестовый режим</small></div></header>
+<main>
+<section class="panel"><div class="line"><strong id="projectName">autoLoop</strong><span id="routeState" class="chip">Проверка чата</span></div>
+<div class="line"><small>Подтверждения</small><strong id="queueState">—/5</strong></div><progress id="progress" max="5" value="0" aria-label="Подтверждения"></progress></section>
+<section class="panel task"><small id="receiptState">Проверка очереди</small><h2 id="taskTitle">Загрузка…</h2><p id="status" role="status" aria-live="polite"></p>
+<button id="copy" class="primary" disabled>Скопировать команду</button><button id="open" class="primary" hidden disabled>Открыть рабочий чат</button>
+<div id="recoverPanel" hidden><label><input id="recoverConfirm" type="checkbox"> Я проверил: команда не отправлялась</label><button id="recover" disabled>Восстановить доставку</button></div>
+<details id="previewPanel" hidden><summary>Текст команды</summary><textarea id="preview" readonly aria-label="Текст команды"></textarea></details></section>
+<details id="settings"><summary>Настройки маршрута</summary><label>Проект<select id="alias"><option value="autoLoop">autoLoop</option></select></label><label><input id="confirm" type="checkbox"> Это нужный проект и рабочий чат</label><button id="bind" disabled>Привязать чат</button><small>URL хранится только в браузере. Другие проекты — в следующей версии.</small></details>
+<footer><span id="connection" role="status">GitHub · проверка</span><button id="fetch" disabled>Обновить</button></footer>
+<details><summary>Диагностика</summary><p id="diagnostics">—</p><small>Копирование не означает отправку или ACK. При смене вкладки проверяйте адрес перед отправкой.</small></details>
+</main><script type="module" src="popup.mjs"></script></body></html>
