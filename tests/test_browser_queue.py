@@ -72,3 +72,23 @@ class BrowserQueueTests(unittest.TestCase):
         with patch.object(bq,"load",return_value=(q,"a"*40)),patch.object(bq,"request",return_value={}) as req:
             with self.assertRaises(ValueError):bq.execute("fake","ack",bq.IDS[0],"claim-smoke-000001",123)
             req.assert_called_once_with("/issues/comments/123","fake")
+
+    def test_isolated_profile_and_confirmed_write(self):
+        _, _, ids=bq.PROFILES["al508"]
+        q={"schema":1,"revision":0,"commands":[
+            {"command_id":cid,"project_id":"autoLoop","session_generation":1,
+             "depends_on":ids[i-1] if i else None,"state":"WAITING" if i else "READY",
+             "claim_id":None,"evidence_comment_id":None} for i,cid in enumerate(ids)]}
+        with self.assertRaises(ValueError):bq.validate(q)
+        claim="claim-smoke-ux-000001"
+        new=bq.transition(q,"claim",ids[0],claim,profile="al508")
+        with patch.object(bq,"load",side_effect=[(q,"a"*40),(new,"b"*40)]),patch.object(bq,"request",return_value={}) as req:
+            self.assertEqual(bq.execute("fake","claim",ids[0],claim,profile="al508"),new)
+            self.assertEqual(req.call_args.args[2]["branch"],"smoke/al-508-queue")
+        with patch.object(bq,"load",side_effect=[(q,"a"*40),(q,"a"*40)]),patch.object(bq,"request",return_value={}) as req:
+            with self.assertRaisesRegex(ValueError,"POST_WRITE_RECONCILIATION_REQUIRED"):
+                bq.execute("fake","claim",ids[0],claim,profile="al508")
+            req.assert_called_once()
+        c={"id":123,"user":{"login":bq.OWNER},"issue_url":bq.API+"/issues/13","body":f"AUTOLOOP_ACK {ids[0]} {claim}"}
+        bq.verify_comment(c,ids[0],claim,123,"al508")
+        with self.assertRaises(ValueError):bq.verify_comment(c,ids[0],claim,123,"al503")
