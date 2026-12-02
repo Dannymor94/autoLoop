@@ -1,0 +1,22 @@
+# AL-508 / AL-503C handoff
+## Scope and evidence
+v0.2.1 is a disposable single-project Chrome smoke, stacked on draft PR #12. AL-503 five ACKs are frozen. New branch smoke/al-508-queue has two safe commands SMOKE-UX-001/002 for Issue #13. Existing route and old receipts survive an in-place reload; new IDs and observation storage key avoid collisions. No production data, DOM reading, automatic send, new permissions or merge.
+
+## Compact UI
+344px, system light/dark, route and progress, contextual primary action, collapsed setup/diagnostics and command preview. Manual paste/send stays mandatory. READY + matching route permits copy, CLAIMED awaits ACK, UNKNOWN blocks, completed state has no empty command editor. COPY_RESERVED means copy outcome uncertain; only owner-confirmed not-sent, fresh READY, exact route and local lock allow clearing active reservation, with previous receipt stored in recoveryHistory. COPIED_NOT_SENT is intentionally not reset; use existing clipboard or reconcile with operator if lost. No silent retries. Existing tabs reused only when URL is visible via existing activeTab permission; otherwise new tab. No tabs permission added.
+
+## Polling
+Single service worker owns persisted observation and coalesces requests, alarm cadence 3 minutes, errors block copying, backoff honors Retry-After/rate reset, no forced retry during error backoff. On copy force fresh snapshot + exact route + unchanged revision. Rollback, same-revision conflict, mutated ACK and reverted claim fail closed. Badge updated on receipt changes. This protects observations on this installation, not authorization of a public source or a reinstall. Worker wake/Chrome behavior still needs live proof.
+
+## Live smoke (two commands only)
+1. Update original unpacked directory in place; keep route/storage. At first new command in other chat copy disabled; return to target. Check badge after popup closed and browser restart. Open popup and verify new queue 0/2. Confirm route if needed.
+2. Copy/send SMOKE-UX-001 manually; trusted Brain claims and posts exact ACK to #13. Refresh shows 1/2. Repeat last command to prove no additional writes. Send 002. Final 2/2. No resetting old queue.
+3. Recovery failure scenarios are mocked in CI; live fault injection only if explicitly arranged. No unsupported claim of live recovery/race verification.
+
+## AL-503C: safe Actions candidate (not deployed)
+scripts/browser_queue.py supports explicit fixed profiles al503 and al508; default CLI legacy al503, select --profile al508. CAS uses old blob SHA; successful write must be reread and matched. reconcile is an ACK-only bounded pass: if no CLAIMED/UNKNOWN, no comment scan or write; if pending, find exactly one matching owner-authored issue comment, then verify exact identity/claim/body and use CAS + reread. Missing, ambiguous or incomplete scan must not advance; no claim, execution, retry or comment creation. Trusted owner Brain remains claim/ACK author for smoke. Actions runner itself is not an allowed author, so cannot manufacture an ACK. No scheduling or workflow files modified.
+
+Proposed workflow after explicit protected-file approval: trusted main/default-branch code, issue_comment event restricted to exact repo/issue and owner, workflow_dispatch for manual recovery; periodic reconciliation only if needed (not a durable queue). Permissions contents:write, issues:read; protected private control repo + least privilege installation identity for production. No checkout of untrusted PR head and no shell interpolation of comment body. Use concurrency as load shedding only, not queue; read authoritative snapshot each time. Reconcile after crash/timeouts; never auto-reclaim uncertain work. Rollout requires actual concurrent CAS tests, verified workflow event and identity, protected branch policy, separate production task-state integration. No auto-merge.
+
+## Next architecture slice
+AL-504A: project ID and session generation immutable, project registry separate from local exact route; independently keyed ready queues, dependencies per project, one outstanding command per project, global unique IDs including queue epoch; explicit switch and route validation. AL-509: private authenticated gateway/control plane, do not embed tokens in extension; owner auth, scoped writer, replay protection, audit, versioned monotonic queue. Reuse durable dispatcher/leases/QA from #2 rather than treating a delivery ACK as task DONE. AL-505B dashboard reads same authorized state. Multi-project routing and private backend are design only here.
