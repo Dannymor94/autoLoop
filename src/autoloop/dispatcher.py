@@ -22,6 +22,7 @@ from autoloop.models import (
     Outbox,
     Plan,
     Project,
+    RunnerSession,
     Task,
     TaskDependency,
     utc_now,
