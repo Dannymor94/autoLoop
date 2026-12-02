@@ -77,7 +77,19 @@ class ChatRouteTests(unittest.TestCase):
         stop=self.d.request_stop(task_id="A",idempotency_key="stop-1")
         self.d.confirm_stop(request_id=stop["request_id"],task_id="A",attempt_id=claim["attempt_id"],
             fencing_token=claim["fencing_token"],checkpoint_hash=checkpoint["checkpoint_hash"])
-        self.assertEqual(self.bind(**kwargs)["generation"],2)
+        rotated = self.bind(**kwargs)
+        self.assertEqual(rotated["generation"],2)
+        self.assertFalse(rotated["handoff_confirmed"])
+        with self.assertRaisesRegex(DispatchRejected,"CHAT_HANDOFF_NOT_CONFIRMED"):
+            self.d.resume_owner_stop(task_id="A",idempotency_key="resume-early")
+        handoff = ChatRoutes(self.engine).checkpoint_for_handoff("A",2)
+        self.assertEqual(handoff["checkpoint"]["summary"],"Synthetic progress")
+        with self.assertRaisesRegex(DispatchRejected,"CHECKPOINT_MISMATCH"):
+            self.routes.confirm_handoff("A",2,"f"*64)
+        with self.assertRaisesRegex(DispatchRejected,"CHAT_HANDOFF_NOT_CONFIRMED"):
+            self.d.claim_next(worker_id="browser-gateway",project_id="A",generation=2,idempotency_key="early-2")
+        self.assertTrue(self.routes.confirm_handoff("A",2,checkpoint["checkpoint_hash"])["handoff_confirmed"])
+        self.assertTrue(self.routes.confirm_handoff("A",2,checkpoint["checkpoint_hash"])["handoff_confirmed"])
         with self.assertRaisesRegex(DispatchRejected,"STALE_OR_MISSING_CHAT_GENERATION"):
             self.d.claim_next(worker_id="browser-gateway",project_id="A",generation=1,idempotency_key="stale-1")
         self.assertEqual(self.d.get_task("A")["state"],"BLOCKED")
