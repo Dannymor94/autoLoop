@@ -84,3 +84,17 @@ class DurableRunnerTests(unittest.TestCase):
         (self.directory/"stdout.jsonl").write_text('{"type":"turn.completed","other":1}\n')
         self.assertEqual(self.reopen().reconcile(self.rid)["status"],"UNKNOWN")
         self.assertEqual(self.d.get_task("A")["state"],"RUNNING")
+
+    def test_completion_cannot_bypass_exit_evidence(self):
+        with self.assertRaisesRegex(DispatchRejected,"WRAPPER_EXIT_EVIDENCE_REQUIRED"):
+            self.d.runner_completed(task_id="A",attempt_id=self.claim["attempt_id"],fencing_token=1,artifact_hash="a"*64)
+        self.assertEqual(self.d.get_task("A")["state"],"RUNNING")
+
+    def test_stop_after_exit_record_before_completion(self):
+        self.reserve();self.worker.run_synthetic(self.rid)
+        with patch.object(self.worker.d,"runner_completed",side_effect=TimeoutError):
+            with self.assertRaises(TimeoutError):self.worker.reconcile(self.rid)
+        self.d.request_stop(task_id="A",idempotency_key="stop-after-exit")
+        with self.assertRaisesRegex(DispatchRejected,"OWNER_STOP_PENDING"):
+            self.reopen().reconcile(self.rid)
+        self.assertEqual(self.d.get_task("A")["state"],"RUNNING")
