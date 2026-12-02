@@ -71,7 +71,7 @@ class ChatRoutes:
                             for t in tasks), "PROJECT_NOT_QUIESCENT")
             for t in tasks:
                 unresolved = session.scalar(select(RunnerSession).join(Attempt, RunnerSession.attempt_id == Attempt.id)
-                    .where(Attempt.task_id == t.id, RunnerSession.status.in_(("GATEWAY_RESERVED", "STARTING"))).limit(1))
+                    .where(Attempt.task_id == t.id, RunnerSession.status.in_(("GATEWAY_RESERVED", "STARTING", "WRAPPER_RESERVED", "RUNNING"))).limit(1))
                 require(unresolved is None, "DELIVERY_RECONCILIATION_REQUIRED")
             if current is None:
                 require(reason == "INITIAL" and checkpoint_hash is None, "INITIAL_BIND_REQUIRED")
