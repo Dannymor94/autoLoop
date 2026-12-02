@@ -85,7 +85,7 @@ class DevicePilotTests(unittest.TestCase):
         t=self.ticket()
         import time
         now=time.monotonic()
-        with patch("autoloop.device_pilot.time.monotonic",return_value=now+301):
+        with patch("autoloop.device_pilot.monotonic",return_value=now+301):
             self.assertEqual(self.use("status",t).status_code,401)
         t=self.ticket()
         with TestClient(create_app(self.engine,owner_password="synthetic-owner-password",secure_cookie=False,
