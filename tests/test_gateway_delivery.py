@@ -123,3 +123,13 @@ class GatewayTests(unittest.TestCase):
             csrf=restarted.get("/api/session").json()["csrf_token"]
             self.assertEqual(restarted.get("/api/gateway/commands").json()[0]["delivery_state"],"RECONCILE_REQUIRED")
             self.assertEqual(restarted.post(self.path+"/reserve",json=self.body,headers={"Origin":"http://testserver","X-CSRF-Token":csrf}).status_code,409)
+
+    def test_delivery_ack_cannot_authorize_execution_completion(self):
+        row=self.gateway.list_commands()[0]
+        args={k:row[k] for k in ("request_id","project_id","attempt_id","fencing_token","payload_digest")}
+        self.gateway.reserve(**args)
+        self.gateway.ack(**args)
+        with self.assertRaisesRegex(DispatchRejected,"BROWSER_EXECUTION_EVIDENCE_NOT_IMPLEMENTED"):
+            self.d.runner_completed(task_id=row["task_id"],attempt_id=row["attempt_id"],
+                fencing_token=row["fencing_token"],artifact_hash="a"*64)
+        self.assertEqual(self.d.get_task(row["task_id"])["state"],"RUNNING")
