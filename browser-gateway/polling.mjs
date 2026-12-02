@@ -29,7 +29,7 @@ export function badgeFor(observation,receipts={}){
   return {text:"1",title:"autoLoop: новая команда"};
 }
 export function createPoller({read,write,fetcher=fetchQueue,now=Date.now,onUpdate=async()=>{}}){
-  let pending=null;
+  let pending=null,pendingForce=false;
   async function run(force){
     const old=(await read(KEY))[KEY]||null;
     const t=now();
@@ -47,7 +47,13 @@ export function createPoller({read,write,fetcher=fetchQueue,now=Date.now,onUpdat
     await write({[KEY]:next});await onUpdate(next);return next;
   }
   return {refresh(force=false){
-    if(!pending)pending=run(force).finally(()=>{pending=null});
+    if(pending){
+      // A force request must not be satisfied by an earlier cache-only request.
+      if(force&&!pendingForce)return pending.then(()=>this.refresh(true));
+      return pending;
+    }
+    pendingForce=force;
+    pending=run(force).finally(()=>{pending=null;pendingForce=false});
     return pending;
   }};
 }
