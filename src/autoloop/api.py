@@ -142,7 +142,7 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     @app.get("/api/session")
     def session_info(session: str = Depends(require_owner)) -> dict:
         # CSRF is ephemeral and held in JS memory only, never localStorage.
-        return {"authenticated": True, "csrf_token": sessions[session][1]}
+        return {"authenticated": True, "csrf_token": sessions[session][1], "device_pilot": device_extension_id is not None}
 
     @app.post("/api/logout")
     def logout(response: Response, session: str = Depends(require_write)) -> dict:
