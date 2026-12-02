@@ -1,0 +1,14 @@
+name: AutoPing Live Webhook Smoke
+on:
+  push:
+    branches: [smoke/autoping-live-webhook]
+    paths: [smoke/autoping-live-trigger.txt]
+permissions: {}
+jobs:
+  smoke:
+    if: github.repository == 'Dannymor94/autoLoop' && github.actor_id == '129791508' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Synthetic success only
+        run: printf '%s\n' 'AUTOPING_LIVE_WEBHOOK_SMOKE'
