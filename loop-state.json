@@ -1,11 +1,11 @@
 {
   "schema": 1,
   "epoch": "al514-loop-1",
-  "revision": 0,
+  "revision": 1,
   "rounds": [
     {
       "round": 1,
-      "state": "WAITING",
+      "state": "READY",
       "claim": null,
       "result": null,
       "ack": null
