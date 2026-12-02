@@ -1,12 +1,16 @@
 {
   "schema": 1,
   "epoch": "al514-loop-1",
-  "revision": 1,
+  "revision": 2,
   "rounds": [
     {
       "round": 1,
-      "state": "READY",
-      "claim": null,
+      "state": "CLAIMED",
+      "claim": {
+        "input_commit": "5f3aadafde113928f35ca3f8f7bf88c51c702255",
+        "run_id": 46966001364,
+        "run_attempt": 1
+      },
       "result": null,
       "ack": null
     },
