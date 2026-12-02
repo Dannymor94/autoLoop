@@ -42,6 +42,11 @@ class GatewayBody(BaseModel):
     generation: StrictInt | None = Field(default=None, gt=0)
 
 
+class GatewayClaimBody(CommandBody):
+    generation: StrictInt = Field(gt=0)
+    confirmed: StrictBool
+
+
 class ChatBindBody(BaseModel):
     expected_generation: StrictInt = Field(ge=0)
     chat_url: str = Field(max_length=512)
@@ -158,6 +163,13 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
 
         if route_pilot:
             routes = ChatRoutes(engine)
+
+            @app.post("/api/gateway/projects/{project_id}/claim")
+            def claim_gateway(project_id: str, body: GatewayClaimBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return dispatcher.claim_next(worker_id="browser-gateway", project_id=project_id,
+                    generation=body.generation, idempotency_key=body.idempotency_key)
 
             @app.get("/api/gateway/routes")
             def chat_routes(_session: str = Depends(require_owner)) -> list[dict]:
