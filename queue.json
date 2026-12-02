@@ -1,0 +1,61 @@
+{
+  "schema": 2,
+  "epoch": "al504-smoke-1",
+  "revision": 0,
+  "commands": [
+    {
+      "command_id": "SMOKE-MP-1-1",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": null,
+      "state": "READY",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-MP-1-2",
+      "project_id": "autoLoop",
+      "session_generation": 1,
+      "depends_on": "SMOKE-MP-1-1",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-MP-2-1",
+      "project_id": "demo-A",
+      "session_generation": 1,
+      "depends_on": null,
+      "state": "READY",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-MP-2-2",
+      "project_id": "demo-A",
+      "session_generation": 1,
+      "depends_on": "SMOKE-MP-2-1",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-MP-3-1",
+      "project_id": "demo-B",
+      "session_generation": 1,
+      "depends_on": null,
+      "state": "READY",
+      "claim_id": null,
+      "evidence_comment_id": null
+    },
+    {
+      "command_id": "SMOKE-MP-3-2",
+      "project_id": "demo-B",
+      "session_generation": 1,
+      "depends_on": "SMOKE-MP-3-1",
+      "state": "WAITING",
+      "claim_id": null,
+      "evidence_comment_id": null
+    }
+  ]
+}
