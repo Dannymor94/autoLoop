@@ -1,0 +1,49 @@
+name: AL-514 bounded chat-cloud loop
+
+on:
+  push:
+    branches: [smoke/al-514-chat-loop]
+    paths: [loop-state.json]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: al514-disposable-loop
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: github.repository == 'Dannymor94/autoLoop' && github.actor == 'Dannymor94' && github.actor_id == '129791508' && github.ref == 'refs/heads/smoke/al-514-chat-loop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fixed loop protocol tests
+        run: python -m unittest discover -s tests -p test_chat_loop.py -v
+
+  execute:
+    needs: checks
+    if: github.repository == 'Dannymor94/autoLoop' && github.actor == 'Dannymor94' && github.actor_id == '129791508' && github.ref == 'refs/heads/smoke/al-514-chat-loop' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: CAS claim and fixed synthetic task
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python scripts/chat_loop.py
