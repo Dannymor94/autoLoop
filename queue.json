@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "revision": 1,
+  "revision": 2,
   "commands": [
     {
       "command_id": "SMOKE-DYN-001",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": null,
-      "state": "CLAIMED",
+      "state": "ACKED",
       "claim_id": "claim-dyn-001-bf7c2d40",
-      "evidence_comment_id": null
+      "evidence_comment_id": 7344108651
     },
     {
       "command_id": "SMOKE-DYN-002",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-DYN-001",
-      "state": "WAITING",
+      "state": "READY",
       "claim_id": null,
       "evidence_comment_id": null
     },
