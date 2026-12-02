@@ -125,10 +125,11 @@ $("logout").addEventListener("click", async () => {
 });
 $("refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message)));
 setInterval(() => { if (csrf) refresh().catch((error) => notice(error.message)); }, 5000);
-let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, gatewayReadEpoch = 0, visibleReceipt = null;
+let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, gatewayReadEpoch = 0, visibleReceipt = null, visibleCheckpoint = null;
 function clearGateway() {
   gatewayEpoch++;
   visibleReceipt = null;
+  visibleCheckpoint = null;
   $("gateway-payload").value = "";
   $("gateway-payload").hidden = true;
   $("gateway-clear").hidden = true;
@@ -153,6 +154,7 @@ function renderGateway() {
       const data=await api("/api/gateway/routes/"+encodeURIComponent(project)+"/checkpoint?generation="+route.generation);
       if(epoch!==gatewayEpoch||csrf!==key||$("gateway-project").value!==project)return;
       if(data.generation!==route.generation||data.project_id!==project||data.checkpoint_hash!==route.checkpoint_hash)throw new Error("Checkpoint не совпал");
+      visibleCheckpoint={project,generation:route.generation,digest:route.checkpoint_hash};
       $("gateway-payload").value=JSON.stringify(data,null,2);$("gateway-payload").hidden=false;$("gateway-clear").hidden=false;
       notice("Перенесите checkpoint в новый чат вручную. После подтверждения можно продолжать работу.");
     }));
@@ -210,6 +212,7 @@ async function refreshGateway(tasks){
     const projects=[...new Set([...tasks.map(t=>t.project_id),...routes.map(r=>r.project_id)])].sort();
     select.replaceChildren(...projects.map(p=>{const o=document.createElement("option");o.value=p;o.textContent=p;return o;}));
     if(projects.includes(previous))select.value=previous;
+    if(visibleCheckpoint&&!routes.some(r=>r.project_id===select.value&&r.project_id===visibleCheckpoint.project&&r.generation===visibleCheckpoint.generation&&r.checkpoint_hash===visibleCheckpoint.digest&&!r.handoff_confirmed))clearGateway();
     if(visibleReceipt&&!rows.some(r=>r.request_id===visibleReceipt&&r.project_id===select.value&&r.delivery_state==="RECONCILE_REQUIRED"))clearGateway();
     $("gateway-panel").hidden=false;renderGateway();
   }catch(error){if(epoch!==gatewayReadEpoch)return;clearGateway();gatewayRoutes=[];gatewayRows=[];gatewayTasks=[];$("gateway-panel").hidden=true;}
