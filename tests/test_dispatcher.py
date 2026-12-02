@@ -36,11 +36,12 @@ class DispatcherTests(unittest.TestCase):
 
     def test_real_migration_and_wal(self) -> None:
         names = inspect(self.engine).get_table_names()
-        self.assertGreaterEqual(len(names), 15)  # 14 business tables + alembic_version
+        self.assertGreaterEqual(len(names), 16)  # 15 business tables + alembic_version
+        self.assertIn("chat_routes", names)
         with self.engine.connect() as conn:
             self.assertEqual(conn.execute(text("PRAGMA journal_mode")).scalar(), "wal")
             self.assertEqual(conn.execute(text("PRAGMA foreign_keys")).scalar(), 1)
-            self.assertEqual(conn.execute(text("SELECT version_num FROM alembic_version")).scalar(), "0001")
+            self.assertEqual(conn.execute(text("SELECT version_num FROM alembic_version")).scalar(), "0002")
 
     def test_claim_atomic_with_outbox_and_dispatcher_generated_request_id(self) -> None:
         first = self.dispatcher.claim_next(worker_id="w1", idempotency_key="tick-1")
