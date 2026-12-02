@@ -109,7 +109,7 @@ class HandoffTests(unittest.TestCase):
         self.d.add_project(project_id="P",name="Synthetic",repo_url="https://github.com/"+REPO)
         self.d.add_plan(plan_id="PL",project_id="P",spec_hash="f"*64)
         self.d.add_task(task_id="T",plan_id="PL",title="Synthetic",acceptance_spec_hash=hashlib.sha256(self.spec).hexdigest())
-        self.claim=self.d.claim_next(worker_id="offline-wrapper",idempotency_key="test-claim")
+        self.claim=self.d.claim_next(worker_id="mock",idempotency_key="test-claim")
         self.observation=observe(Remote(),pr_number=PR,run_id=RUN)
         self.output=self.root/"qa.json"
     def tearDown(self):

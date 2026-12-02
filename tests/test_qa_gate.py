@@ -162,6 +162,26 @@ class QAGateTests(unittest.TestCase):
         with self.assertRaisesRegex(DispatchRejected, "QA_REPORT_ID_CONFLICT"):
             self.fail(report_id="r1", code="TYPE_ERROR", qa_session_id="qa-same", attempt_id=self.claim["attempt_id"])
 
+    def test_pass_session_cannot_be_reused_across_tasks(self):
+        self.authorize()
+        self.dispatcher.add_task(task_id="B",plan_id="PL",title="Other",acceptance_spec_hash="e"*64)
+        c=self.dispatcher.claim_next(worker_id="developer",idempotency_key="second-start")
+        self.dispatcher.runner_completed(task_id="B",attempt_id=c["attempt_id"],fencing_token=c["fencing_token"],artifact_hash="d"*64)
+        with self.assertRaisesRegex(DispatchRejected,"QA_SESSION_REUSED"):
+            self.gate.authorize(task_id="B",attempt_id=c["attempt_id"],ci=self.ci,qa=self.qa,
+                changed_paths=["src/toy_app.py"],allow_merge=True)
+
+    def test_failure_report_replay_cannot_change_worker_or_refs(self):
+        self.fail(report_id="r1",code="ASSERTION_ERROR",qa_session_id="qa-unique")
+        for changed in ("worker","head"):
+            proof=replace(self.qa,session_id="qa-unique",verdict="FAIL",
+                head_sha="f"*40 if changed=="head" else self.qa.head_sha)
+            with self.assertRaisesRegex(DispatchRejected,"QA_REPORT_ID_CONFLICT"):
+                self.gate.handle_qa_failure(task_id="A",attempt_id=self.claim["attempt_id"],report_id="r1",
+                    qa=proof,failed_test_node_ids=["test_slug.py::test_ascii"],
+                    normalized_error_code="ASSERTION_ERROR",failure_stage="TEST",
+                    repair_worker_id="other" if changed=="worker" else "repair-worker")
+
 
 if __name__ == "__main__":
     unittest.main()

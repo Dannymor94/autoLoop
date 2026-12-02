@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, asdict
 from fnmatch import fnmatchcase
 from pathlib import Path
 import re
@@ -119,9 +119,11 @@ class Gatekeeper:
             existing = session.get(Evidence, key)
             if existing is not None and existing.invalidated:
                 raise DispatchRejected("EVIDENCE_REVOKED")
+            if session.scalar(select(QAVerdict).where(QAVerdict.qa_session_id == qa.session_id).limit(1)) is not None or any(e.details.get("qa_session_id") == qa.session_id for e in session.scalars(select(Event).where(Event.event_type == "QA_FAILURE_RECORDED"))):
+                raise DispatchRejected("QA_SESSION_REUSED")
             if existing is None:
                 session.add(Evidence(key=key, task_id=task.id, head_sha=ci.head_sha, base_sha=ci.base_sha, tested_tree_sha=ci.tested_tree_sha, suite_fingerprint=fingerprint, acceptance_spec_hash=task.acceptance_spec_hash, ci_success=True, qa_verdict="PASS", invalidated=False))
-                session.add(QAVerdict(id=str(uuid.uuid4()), evidence_key=key, verdict="PASS", qa_session_id=qa.session_id))
+            session.add(QAVerdict(id=str(uuid.uuid4()), evidence_key=key, verdict="PASS", qa_session_id=qa.session_id))
             self.dispatcher._transition(session, task, event="QA_AND_CI_PASS", guards={"head_sha_current", "base_sha_current", "tested_tree_sha_current", "acceptance_spec_current", "suite_fingerprint_current", "independent_qa_pass", "ci_success", "merge_policy_allows"}, attempt_id=attempt_id, details={"evidence_key": key, "ci_run_id": ci.run_id, "qa_session_id": qa.session_id})
             return key
 
@@ -158,14 +160,15 @@ class Gatekeeper:
         """
         if not report_id or not repair_worker_id:
             raise DispatchRejected("INVALID_QA_FAILURE_INPUT")
-        if qa.verdict != "FAIL" or not qa.session_id or qa.qa_actor == qa.developer_actor or not qa.fresh_session or not qa.read_only_source or qa.has_push_credentials or qa.has_developer_reasoning:
+        if qa.verdict != "FAIL" or not qa.session_id or not qa.qa_actor or not qa.developer_actor or qa.qa_actor == qa.developer_actor or not qa.fresh_session or not qa.read_only_source or qa.has_push_credentials or qa.has_developer_reasoning:
             raise DispatchRejected("QA_INDEPENDENCE_NOT_PROVEN")
         fingerprint = failure_fingerprint(sorted_failed_test_node_ids=failed_test_node_ids, normalized_error_code=normalized_error_code, failure_stage=failure_stage)
-        report_hash = sha256_canonical({"task_id": task_id, "attempt_id": attempt_id, "qa_session_id": qa.session_id, "fingerprint": fingerprint})
+        report_hash = sha256_canonical({"task_id": task_id, "attempt_id": attempt_id, "qa": asdict(qa), "fingerprint": fingerprint, "repair_worker_id": repair_worker_id})
         with write_tx(self.engine) as session:
             # At-least-once QA webhook delivery must not schedule a second run.
-            prior_reports = session.scalars(select(Event).where(Event.task_id == task_id, Event.event_type == "QA_FAILURE_RECORDED")).all()
-            for previous in prior_reports:
+            all_reports = session.scalars(select(Event).where(Event.event_type == "QA_FAILURE_RECORDED")).all()
+            prior_reports = [e for e in all_reports if e.task_id == task_id]
+            for previous in all_reports:
                 if previous.details.get("report_id") == report_id:
                     if previous.details.get("report_hash") != report_hash:
                         raise DispatchRejected("QA_REPORT_ID_CONFLICT")
@@ -176,7 +179,7 @@ class Gatekeeper:
                 raise DispatchRejected("TASK_NOT_READY_FOR_QA")
             if (qa.head_sha, qa.base_sha) != (self.refs.current_head(task_id), self.refs.current_base(task_id)):
                 raise DispatchRejected("STALE_QA_REF")
-            if any(previous.details.get("qa_session_id") == qa.session_id and previous.attempt_id != attempt_id for previous in prior_reports):
+            if session.scalar(select(QAVerdict).where(QAVerdict.qa_session_id == qa.session_id).limit(1)) is not None or any(previous.details.get("qa_session_id") == qa.session_id for previous in all_reports):
                 raise DispatchRejected("QA_SESSION_REUSED")
             repeated = any(previous.details.get("fingerprint") == fingerprint and previous.attempt_id != attempt_id for previous in prior_reports)
             limit = self.dispatcher.limits["repair"]["max_repair_cycles"]
