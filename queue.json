@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "fixture": "AL-503C",
+  "revision": 0,
+  "command_id": "SMOKE-ACTIONS-001",
+  "state": "READY",
+  "claim_id": null,
+  "evidence_comment_id": null
+}
