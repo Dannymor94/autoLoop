@@ -79,3 +79,36 @@ assert.equal(calls,1);assert.equal(store.isolated.snapshot.epoch,EPOCH);
         subprocess.run(["node","--input-type=module","-e",code],cwd=ROOT,check=True,timeout=20)
         for f in ("multi-popup.mjs","multi-worker.mjs"):
             subprocess.run(["node","--check","browser-gateway/"+f],cwd=ROOT,check=True,timeout=20)
+
+    def test_popup_registry_persistence(self):
+        code=r"""
+import assert from 'node:assert/strict';
+import {PROJECTS,EPOCH} from './browser-gateway/multi.mjs';
+const a='https://chatgpt.com/c/abcdefgh-1234',b='https://chatgpt.com/c/abcdefgh-5678';
+const q={schema:2,epoch:EPOCH,revision:0,commands:PROJECTS.flatMap((p,i)=>[1,2].map(n=>({command_id:'SMOKE-MP-'+(i+1)+'-'+n,project_id:p,session_generation:1,depends_on:n===1?null:'SMOKE-MP-'+(i+1)+'-1',state:n===1?'READY':'WAITING',claim_id:null,evidence_comment_id:null})))};
+let store={routes:{autoLoop:{url:a,project:null,generation:1}},receipts:{}},current=a,clipboard='old',els={};
+const ids=['alias','bind','open','fetch','copy','recover','recoverConfirm','confirm','settings','routeState','queueState','progress','receiptState','taskTitle','status','recoverPanel','previewPanel','preview','connection','diagnostics'];
+function reset(){els=Object.fromEntries(ids.map(id=>[id,{checked:false,disabled:true,hidden:false,dataset:{},textContent:'',value:'',addEventListener(ev,fn){this[ev]=fn}}]))}
+globalThis.document={getElementById:id=>els[id]};
+globalThis.chrome={runtime:{id:'test-installation',sendMessage:async()=>({observation:{snapshot:q,error:null,checkedAt:1}})},tabs:{query:async()=>[{url:current}]},storage:{local:{get:async()=>structuredClone(store),set:async v=>{store={...store,...structuredClone(v)}}},onChanged:{addListener(){}}}};
+Object.defineProperty(globalThis,'navigator',{configurable:true,value:{locks:{request:async(_,fn)=>fn()},clipboard:{writeText:async t=>{clipboard=t}}}});
+reset();await import('./browser-gateway/multi-popup.mjs?first');await new Promise(r=>setTimeout(r,0));
+assert.equal(els.copy.disabled,false);
+const installation=store.gatewayRegistryV030.installation;
+assert.equal(store.gatewayRegistryV030.routes.autoLoop.url,a);
+els.alias.value='demo-A';await els.alias.change();
+assert.equal(els.copy.disabled,true);
+assert.equal(els.taskTitle.textContent,'Подключите рабочий чат');
+els.confirm.checked=true;els.confirm.change();await new Promise(r=>setTimeout(r,0));
+await els.bind.click();assert.equal(store.gatewayRegistryV030.routes['demo-A'],undefined);
+current=b;els.confirm.checked=true;els.confirm.change();await new Promise(r=>setTimeout(r,0));
+await els.bind.click();assert.equal(store.gatewayRegistryV030.routes['demo-A'].url,b);
+reset();await import('./browser-gateway/multi-popup.mjs?reopened');await new Promise(r=>setTimeout(r,0));
+assert.equal(store.gatewayRegistryV030.installation,installation);
+assert.equal(els.alias.value,'demo-A');assert.equal(els.copy.disabled,false);
+current=a;await els.fetch.click();assert.equal(els.copy.disabled,true);
+current=b;await els.fetch.click();await els.copy.click();assert.match(clipboard,/SMOKE-MP-2-1/);
+assert.equal(store.receipts['SMOKE-MP-2-1'].state,'COPIED_NOT_SENT');
+assert.equal(store.receipts['SMOKE-MP-1-1'],undefined);
+"""
+        subprocess.run(["node","--input-type=module","-e",code],cwd=ROOT,check=True,timeout=20)
