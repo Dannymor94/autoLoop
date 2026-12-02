@@ -1,4 +1,4 @@
-import {createPoller,badgeFor} from "./polling.mjs";
+import {createPoller,badgeFor,KEY} from "./polling.mjs";
 const NAME="autoloop-queue-poll";
 const read=keys=>chrome.storage.local.get(keys);
 const write=value=>chrome.storage.local.set(value);
@@ -22,6 +22,6 @@ chrome.runtime.onMessage.addListener((message,sender,respond)=>{
  return true;
 });
 chrome.storage.onChanged.addListener((changes,area)=>{
- if(area==="local"&&changes.receipts)void read("queueObservation").then(s=>updateBadge(s.queueObservation)).catch(()=>{});
+ if(area==="local"&&changes.receipts)void read(KEY).then(s=>updateBadge(s[KEY])).catch(()=>{});
 });
 void start().catch(()=>{});
