@@ -1,22 +1,22 @@
 {
   "schema": 1,
-  "revision": 1,
+  "revision": 2,
   "commands": [
     {
       "command_id": "SMOKE-UX-001",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": null,
-      "state": "CLAIMED",
+      "state": "ACKED",
       "claim_id": "claim-ux-001-f95d28b1",
-      "evidence_comment_id": null
+      "evidence_comment_id": 7353426993
     },
     {
       "command_id": "SMOKE-UX-002",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-UX-001",
-      "state": "WAITING",
+      "state": "READY",
       "claim_id": null,
       "evidence_comment_id": null
     }
