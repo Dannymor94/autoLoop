@@ -331,6 +331,8 @@ class Dispatcher:
             outbox = session.scalar(select(Outbox).where(Outbox.request_id == request_id))
             if outbox is None or outbox.payload_hash != payload_digest:
                 raise DispatchRejected("OUTBOX_HASH_MISMATCH")
+            if outbox.payload.get("worker_id") == "offline-wrapper":
+                raise DispatchRejected("WRAPPER_COMMAND_REQUIRES_DURABLE_RUNNER")
             if outbox.payload.get("worker_id") == "browser-gateway":
                 raise DispatchRejected("GATEWAY_COMMAND_REQUIRES_OWNER_HANDOFF")
             outbox.status = "DELIVERED"
