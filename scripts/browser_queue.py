@@ -131,9 +131,44 @@ def execute(token, operation, command_id, claim_id, evidence_id=None, *, profile
     return new
 
 
+
+def reconcile(token, *, profile="al508"):
+    """One bounded, ACK-only pass. Never claims, executes, posts or retries."""
+    q, _ = load(token, profile)
+    _, issue, _ = PROFILES[profile]
+    active = next((c for c in q["commands"] if c["state"] in ("CLAIMED", "UNKNOWN")), None)
+    if active is None:
+        return {"result": "NO_PENDING_ACK", "revision": q["revision"]}
+    cid, claim = active["command_id"], active["claim_id"]
+    matching = []
+    # Bound scan and require full pagination. No write on incomplete evidence.
+    for page in range(1, 11):
+        comments = request(f"/issues/{issue}/comments?per_page=100&page={page}", token)
+        require(isinstance(comments, list) and len(comments) <= 100, "BAD_COMMENT_PAGE")
+        for comment in comments:
+            require(isinstance(comment, dict), "BAD_COMMENT")
+            body = comment.get("body")
+            if isinstance(body, str) and body.startswith(f"AUTOLOOP_ACK {cid} "):
+                matching.append(comment)
+        if len(comments) < 100:
+            break
+    else:
+        raise ValueError("ACK_SCAN_INCOMPLETE")
+    if not matching:
+        return {"result": "WAITING_FOR_ACK", "revision": q["revision"], "command_id": cid}
+    require(len(matching) == 1, "AMBIGUOUS_ACK")
+    evidence = matching[0].get("id")
+    require(type(evidence) is int and evidence > 0, "BAD_ACK_ID")
+    verify_comment(matching[0], cid, claim, evidence, profile)
+    # execute() re-reads queue and comment; CAS protects against another writer.
+    new = execute(token, "ack", cid, claim, evidence, profile=profile)
+    return {"result": "ACK_RECONCILED", "revision": new["revision"], "command_id": cid,
+            "evidence_comment_id": evidence}
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("operation", choices=["show","claim","ack","unknown"])
+    p.add_argument("operation", choices=["show","claim","ack","unknown","reconcile"])
     p.add_argument("--profile", choices=sorted(PROFILES), default="al503")
     p.add_argument("--command-id")
     p.add_argument("--claim-id")
@@ -141,7 +176,10 @@ def main():
     a = p.parse_args()
     token = os.environ.get("GITHUB_TOKEN")
     require(bool(token), "GITHUB_TOKEN_REQUIRED")
-    q = load(token, a.profile)[0] if a.operation == "show" else execute(token,a.operation,a.command_id,a.claim_id,a.evidence_id,profile=a.profile)
+    if a.operation == "reconcile":
+        q = reconcile(token, profile=a.profile)
+    else:
+        q = load(token, a.profile)[0] if a.operation == "show" else execute(token,a.operation,a.command_id,a.claim_id,a.evidence_id,profile=a.profile)
     print(json.dumps(q, indent=2))
 
 
