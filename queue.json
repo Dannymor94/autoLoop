@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 7,
+  "revision": 8,
   "commands": [
     {
       "command_id": "SMOKE-DYN-001",
@@ -34,16 +34,16 @@
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-DYN-003",
-      "state": "CLAIMED",
+      "state": "ACKED",
       "claim_id": "claim-dyn-004-a63f9e21",
-      "evidence_comment_id": null
+      "evidence_comment_id": 7345068480
     },
     {
       "command_id": "SMOKE-DYN-005",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-DYN-004",
-      "state": "WAITING",
+      "state": "READY",
       "claim_id": null,
       "evidence_comment_id": null
     }
