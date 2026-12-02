@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 6,
+  "revision": 7,
   "commands": [
     {
       "command_id": "SMOKE-DYN-001",
@@ -34,8 +34,8 @@
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-DYN-003",
-      "state": "READY",
-      "claim_id": null,
+      "state": "CLAIMED",
+      "claim_id": "claim-dyn-004-a63f9e21",
       "evidence_comment_id": null
     },
     {
