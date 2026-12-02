@@ -30,6 +30,7 @@ function showAuthenticated(authorized) {
   $("dashboard").hidden = !authorized;
   $("connection").textContent = authorized ? "Подключено" : "Вход не выполнен";
   $("connection").classList.toggle("ok", authorized);
+  if (!authorized) { clearGateway(); $("gateway-panel").hidden = true; $("gateway-commands").replaceChildren(); $("gateway-route").replaceChildren(); $("gateway-project").replaceChildren(); $("gateway-url").value = ""; $("gateway-checkpoint").value = ""; $("tasks").replaceChildren(); }
 }
 
 function button(label, action, className = "") {
@@ -92,6 +93,7 @@ async function refresh() {
   const tasks = await api("/api/tasks");
   const target = $("tasks");
   target.replaceChildren(...tasks.map(renderTask));
+  await refreshGateway(tasks);
   if (tasks.length === 0) notice("Задач пока нет. Создание выполняется через диспетчер API.");
 }
 
@@ -121,4 +123,91 @@ $("logout").addEventListener("click", async () => {
 });
 $("refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message)));
 setInterval(() => { if (csrf) refresh().catch((error) => notice(error.message)); }, 5000);
+let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, visibleReceipt = null;
+function clearGateway() {
+  gatewayEpoch++;
+  visibleReceipt = null;
+  $("gateway-payload").value = "";
+  $("gateway-payload").hidden = true;
+  $("gateway-clear").hidden = true;
+}
+function identity(row) {
+  return {project_id:row.project_id,attempt_id:row.attempt_id,fencing_token:row.fencing_token,
+          payload_digest:row.payload_digest,generation:row.generation,confirmed:true};
+}
+function selectedRoute() { return gatewayRoutes.find(r=>r.project_id===$("gateway-project").value); }
+function renderGateway() {
+  const project = $("gateway-project").value, route = selectedRoute();
+  const link = document.createElement("a");
+  if (route) {
+    link.href = route.chat_url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    link.textContent = "Открыть чат · поколение "+route.generation;
+  } else link.textContent = "Чат не привязан";
+  $("gateway-route").replaceChildren(link);
+  $("gateway-claim").disabled = gatewayBusy || !route || !gatewayTasks.some(t=>t.project_id===project && t.state==="READY");
+  $("gateway-bind").disabled = gatewayBusy || !project;
+  $("gateway-commands").replaceChildren(...gatewayRows.filter(r=>r.project_id===project).map(row=>{
+    const item=document.createElement("article"); item.className="task";
+    const title=document.createElement("p");title.textContent=row.task_id+" · доставка: "+row.delivery_state;
+    item.append(title);
+    if(row.delivery_state==="READY"){
+      const b=button("Резервировать и показать текст",()=>gatewayAction(async()=>{
+        if(!confirm("Резервировать команду для "+row.project_id+" / поколение "+row.generation+"? Повторная выдача запрещена."))return;
+        clearGateway();
+        const epoch=gatewayEpoch, key=csrf;
+        const result=await api("/api/gateway/commands/"+encodeURIComponent(row.request_id)+"/reserve",{method:"POST",body:identity(row)});
+        if(epoch!==gatewayEpoch || csrf!==key || $("gateway-project").value!==row.project_id)return;
+        if(result.request_id!==row.request_id||result.payload_digest!==row.payload_digest||result.payload?.generation!==row.generation||
+           result.payload?.project_id!==row.project_id||result.payload?.attempt_id!==row.attempt_id||result.payload?.fencing_token!==row.fencing_token)
+          throw new Error("Идентичность ответа не совпала; нужна сверка");
+        visibleReceipt=row.request_id;
+        $("gateway-payload").value=result.payload.instructions;
+        $("gateway-payload").hidden=false; $("gateway-clear").hidden=false;
+        notice("Скопируйте текст вручную в указанный чат. После отправки подтвердите доставку. Не отправляйте дважды.");
+      })); b.disabled=gatewayBusy;item.append(b);
+    }
+    if(row.delivery_state==="RECONCILE_REQUIRED"){
+      const b=button("Подтвердить уже выполненную доставку",()=>gatewayAction(async()=>{
+        if(!confirm("Подтверждаете, что именно эта команда уже доставлена в правильный чат? Это не завершение задачи."))return;
+        await api("/api/gateway/commands/"+encodeURIComponent(row.request_id)+"/ack",{method:"POST",body:identity(row)});
+        clearGateway();notice("Подтверждение доставки записано.");
+      }));b.disabled=gatewayBusy;item.append(b);
+    }
+    return item;
+  }));
+}
+async function refreshGateway(tasks){
+  if(gatewayBusy)return;
+  const key=csrf;
+  try{
+    const [routes,rows]=await Promise.all([api("/api/gateway/routes"),api("/api/gateway/commands")]);
+    if(!csrf || csrf!==key)return;
+    gatewayRoutes=routes;gatewayRows=rows;gatewayTasks=tasks;
+    const select=$("gateway-project"),previous=select.value;
+    const projects=[...new Set([...tasks.map(t=>t.project_id),...routes.map(r=>r.project_id)])].sort();
+    select.replaceChildren(...projects.map(p=>{const o=document.createElement("option");o.value=p;o.textContent=p;return o;}));
+    if(projects.includes(previous))select.value=previous;
+    if(visibleReceipt&&!rows.some(r=>r.request_id===visibleReceipt&&r.project_id===select.value&&r.delivery_state==="RECONCILE_REQUIRED"))clearGateway();
+    $("gateway-panel").hidden=false;renderGateway();
+  }catch(error){clearGateway();gatewayRoutes=[];gatewayRows=[];gatewayTasks=[];$("gateway-panel").hidden=true;}
+}
+async function gatewayAction(fn){
+  if(gatewayBusy||!csrf)return;gatewayBusy=true;renderGateway();
+  try{await fn();}catch(error){clearGateway();notice("Операция не подтверждена: "+error.message+"; проверьте состояние, не повторяйте отправку.");}
+  finally{gatewayBusy=false;if(csrf)await refresh().catch(error=>{clearGateway();notice(error.message);});}
+}
+$("gateway-project").addEventListener("change",()=>{clearGateway();renderGateway();});
+$("gateway-clear").addEventListener("click",clearGateway);
+$("gateway-bind").addEventListener("click",()=>gatewayAction(async()=>{
+  const project=$("gateway-project").value,route=selectedRoute(),chat_url=$("gateway-url").value.trim(),reason=$("gateway-reason").value;
+  if(!confirm("Подтверждаете точный чат для "+project+"?"))return;
+  await api("/api/gateway/routes/"+encodeURIComponent(project),{method:"POST",body:{expected_generation:route?.generation??0,chat_url,reason,checkpoint_hash:$("gateway-checkpoint").value.trim()||null,confirmed:true}});
+  clearGateway();$("gateway-url").value="";$("gateway-checkpoint").value="";notice("Привязка сохранена.");
+}));
+$("gateway-claim").addEventListener("click",()=>gatewayAction(async()=>{
+  const route=selectedRoute();if(!route||!confirm("Выделить одну готовую задачу проекта "+route.project_id+"?"))return;
+  await api("/api/gateway/projects/"+encodeURIComponent(route.project_id)+"/claim",{method:"POST",body:{generation:route.generation,idempotency_key:crypto.randomUUID(),confirmed:true}});
+  notice("Запрос выделения задачи обработан. Проверьте очередь.");
+}));
+window.addEventListener("pagehide",clearGateway);
 restore();
