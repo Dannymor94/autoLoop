@@ -127,7 +127,10 @@ def main():
     require(os.environ.get("GITHUB_EVENT_NAME") in ("push", "workflow_dispatch"), "WRONG_EVENT")
     token = os.environ.get("GITHUB_TOKEN")
     require(bool(token), "TOKEN_REQUIRED")
-    print(json.dumps({"race": race(token), "reconcile": reconcile(token)}, indent=2))
+    results = {"race": race(token), "reconcile": reconcile(token)}
+    print(json.dumps(results, indent=2))
+    require(results["reconcile"]["result"] in ("ACK_RECONCILED", "ALREADY_ACKED"), "ACK_SMOKE_NOT_COMPLETE")
+    # ALREADY_COMPLETED is recovery evidence, not proof of a new race.
 
 
 if __name__ == "__main__":
