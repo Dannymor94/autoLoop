@@ -23,6 +23,8 @@ class RunnerWorker:
             outbox = session.scalar(select(Outbox).where(Outbox.request_id == request_id))
             if outbox is None or outbox.operation != "START":
                 raise DispatchRejected("UNKNOWN_START_COMMAND")
+            if outbox.payload.get("worker_id") == "browser-gateway":
+                raise DispatchRejected("GATEWAY_COMMAND_REQUIRES_OWNER_HANDOFF")
             existing = session.get(RunnerSession, request_id)
             if existing is not None:
                 if outbox.status == "DELIVERED" and existing.status in {"COMPLETED", "RUNNING"}:
