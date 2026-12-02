@@ -57,7 +57,7 @@ const seed=()=>({schema:1,revision:0,commands:IDS.map((id,i)=>({command_id:id,pr
 const q=seed(), c=ready(q);
 const html=readFileSync('browser-gateway/popup.html','utf8');
 assert.ok(html.indexOf('id="status"')<html.indexOf('id="settings"'));
-assert.match(commandText(c),/SMOKE-DYN-001/);
+assert.match(commandText(c),/SMOKE-UX-001/);
 let bad=seed();bad.commands[1].state='READY';assert.throws(()=>validateQueue(bad));
 const claimed=seed();claimed.revision=1;claimed.commands[0].state='CLAIMED';claimed.commands[0].claim_id='claim-test-000001';
 assert.equal(ready(claimed),null);
@@ -111,7 +111,7 @@ assert.equal(els.recoverPanel.hidden,false);assert.equal(els.recover.disabled,tr
 els.recoverConfirm.checked=true;els.recoverConfirm.change();await new Promise(r=>setTimeout(r,0));
 assert.equal(els.recover.disabled,false);await els.recover.click();
 assert.equal(store.receipts[c.command_id],undefined);assert.equal(store.recoveryHistory.length,1);
-rejectCopy=false;await els.copy.click();assert.match(clipboard,/SMOKE-DYN-001/);
+rejectCopy=false;await els.copy.click();assert.match(clipboard,/SMOKE-UX-001/);
 assert.equal(store.receipts[c.command_id].state,'COPIED_NOT_SENT');assert.equal(els.copy.hidden,true);
 ob={snapshot:acked,checkedAt:now,error:null};current='https://chatgpt.com/c/abcdefgh-5678';
 await els.fetch.click();assert.equal(els.copy.disabled,true);assert.equal(els.open.hidden,false);
