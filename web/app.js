@@ -2,7 +2,7 @@
 
 // All credentials are delivered through an HttpOnly SameSite cookie.
 // CSRF stays in JS memory only, never in localStorage/sessionStorage.
-let csrf = null;
+let csrf = null, devicePilot = false;
 const pendingStops = new Set();
 const $ = (id) => document.getElementById(id);
 
@@ -103,6 +103,7 @@ async function restore() {
   try {
     const session = await api("/api/session");
     csrf = session.csrf_token;
+    devicePilot = session.device_pilot === true;
     showAuthenticated(true);
     await refresh();
   } catch (_error) {
@@ -197,6 +198,17 @@ function renderGateway() {
         await api("/api/gateway/commands/"+encodeURIComponent(row.request_id)+"/ack",{method:"POST",body:identity(row)});
         clearGateway();notice("Подтверждение доставки записано.");
       }));b.disabled=gatewayBusy;item.append(b);
+    }
+    if(devicePilot && ["READY","RECONCILE_REQUIRED"].includes(row.delivery_state)){
+      const ticket=button("Создать билет Chrome (5 мин)",()=>gatewayAction(async()=>{
+        if(!confirm("Выдать одноразовый доступ к команде "+row.task_id+" для Chrome?"))return;
+        clearGateway();const epoch=gatewayEpoch,key=csrf;
+        const result=await api("/api/gateway/device-ticket",{method:"POST",body:{request_id:row.request_id,confirmed:true}});
+        if(epoch!==gatewayEpoch||csrf!==key||$("gateway-project").value!==row.project_id)return;
+        if(result.request_id!==row.request_id||typeof result.ticket!=="string")throw new Error("Билет не подтверждён");
+        $("gateway-payload").value=result.ticket;$("gateway-payload").hidden=false;$("gateway-clear").hidden=false;
+        notice("Скопируйте билет в отдельное расширение autoLoop Private. Не отправляйте его в чат.");
+      }));ticket.disabled=gatewayBusy;item.append(ticket);
     }
     return item;
   }));
