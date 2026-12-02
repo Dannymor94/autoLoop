@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "revision": 3,
+  "revision": 4,
   "commands": [
     {
       "command_id": "SMOKE-UX-001",
@@ -16,9 +16,9 @@
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": "SMOKE-UX-001",
-      "state": "CLAIMED",
+      "state": "ACKED",
       "claim_id": "claim-ux-002-8c37a6e4",
-      "evidence_comment_id": null
+      "evidence_comment_id": 7353547106
     }
   ]
 }
