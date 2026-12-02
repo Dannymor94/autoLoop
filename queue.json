@@ -1,14 +1,14 @@
 {
   "schema": 1,
-  "revision": 0,
+  "revision": 1,
   "commands": [
     {
       "command_id": "SMOKE-UX-001",
       "project_id": "autoLoop",
       "session_generation": 1,
       "depends_on": null,
-      "state": "READY",
-      "claim_id": null,
+      "state": "CLAIMED",
+      "claim_id": "claim-ux-001-f95d28b1",
       "evidence_comment_id": null
     },
     {
