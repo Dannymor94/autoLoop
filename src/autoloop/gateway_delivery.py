@@ -10,6 +10,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from autoloop.database import write_tx
+from autoloop.chat_routes import active_route
 from autoloop.dispatcher import DispatchRejected, payload_hash
 from autoloop.models import Attempt, CommandReceipt, Lease, Outbox, RunnerSession, Task
 
@@ -24,8 +25,9 @@ def require(ok, message):
 
 
 class GatewayDelivery:
-    def __init__(self, engine: Engine):
+    def __init__(self, engine: Engine, *, route_pilot=False):
         self.engine = engine
+        self.route_pilot = route_pilot
 
     def _active(self, session, outbox):
         require(outbox is not None and outbox.operation == "START", "UNKNOWN_GATEWAY_COMMAND")
@@ -56,12 +58,17 @@ class GatewayDelivery:
         require(pending_stop is None, "OWNER_STOP_PENDING")
         return task, receipt
 
-    def _identity(self, session, request_id, project_id, attempt_id, fencing_token, payload_digest):
+    def _identity(self, session, request_id, project_id, attempt_id, fencing_token, payload_digest, generation=None):
         outbox = session.scalar(select(Outbox).where(Outbox.request_id == request_id))
         task, receipt = self._active(session, outbox)
         require(project_id == task.project_id and attempt_id == outbox.attempt_id
                 and type(fencing_token) is int and fencing_token == outbox.payload["fencing_token"]
                 and payload_digest == outbox.payload_hash, "GATEWAY_IDENTITY_MISMATCH")
+        route = active_route(session, project_id)
+        if self.route_pilot or route is not None:
+            require(route is not None and type(generation) is int and generation == route.generation
+                    and outbox.payload.get("generation") == generation, "STALE_OR_MISSING_CHAT_GENERATION")
+            require(route.handoff_confirmed, "CHAT_HANDOFF_NOT_CONFIRMED")
         return outbox, receipt
 
     def _metadata(self, outbox, task, record):
@@ -84,23 +91,29 @@ class GatewayDelivery:
                     task, _ = self._active(session, outbox)
                 except DispatchRejected:
                     continue
-                result.append(self._metadata(outbox, task, session.get(RunnerSession, outbox.request_id)))
+                row = self._metadata(outbox, task, session.get(RunnerSession, outbox.request_id))
+                route = active_route(session, task.project_id)
+                if self.route_pilot and (route is None or not route.handoff_confirmed or outbox.payload.get("generation") != route.generation):
+                    continue
+                if route is not None:
+                    row.update(generation=route.generation, chat_url=route.chat_url)
+                result.append(row)
             return result
 
-    def reserve(self, *, request_id, project_id, attempt_id, fencing_token, payload_digest):
+    def reserve(self, *, request_id, project_id, attempt_id, fencing_token, payload_digest, generation=None):
         # Exact identity + durable reservation before exposing instructions.
         with write_tx(self.engine) as session:
-            outbox, receipt = self._identity(session, request_id, project_id, attempt_id, fencing_token, payload_digest)
+            outbox, receipt = self._identity(session, request_id, project_id, attempt_id, fencing_token, payload_digest, generation)
             require(outbox.status == "PENDING" and receipt.status == "PENDING"
                     and session.get(RunnerSession, request_id) is None, "GATEWAY_DELIVERY_RECONCILE_REQUIRED")
             session.add(RunnerSession(id=request_id, attempt_id=attempt_id, status=RESERVED))
             return {"request_id": request_id, "payload_digest": payload_digest, "payload": dict(outbox.payload),
                     "delivery_state": "RESERVED", "manual_send_required": True}
 
-    def ack(self, *, request_id, project_id, attempt_id, fencing_token, payload_digest):
+    def ack(self, *, request_id, project_id, attempt_id, fencing_token, payload_digest, generation=None):
         # Owner attests transport receipt only. Never transitions task/attempt/lease.
         with write_tx(self.engine) as session:
-            outbox, receipt = self._identity(session, request_id, project_id, attempt_id, fencing_token, payload_digest)
+            outbox, receipt = self._identity(session, request_id, project_id, attempt_id, fencing_token, payload_digest, generation)
             record = session.get(RunnerSession, request_id)
             require(record is not None and record.attempt_id == attempt_id, "GATEWAY_RESERVATION_REQUIRED")
             if record.status == ACKED and outbox.status == receipt.status == "DELIVERED":

@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from autoloop.context import ContextTracker
 from autoloop.dispatcher import DispatchRejected, Dispatcher
 from autoloop.gateway_delivery import GatewayDelivery
+from autoloop.chat_routes import ChatRoutes
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,9 +39,40 @@ class GatewayBody(BaseModel):
     fencing_token: StrictInt = Field(gt=0)
     payload_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
     confirmed: StrictBool
+    generation: StrictInt | None = Field(default=None, gt=0)
 
 
-def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False) -> FastAPI:
+class GatewayClaimBody(CommandBody):
+    generation: StrictInt = Field(gt=0)
+    confirmed: StrictBool
+
+
+class HandoffBody(BaseModel):
+    generation: StrictInt = Field(gt=0)
+    checkpoint_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed: StrictBool
+
+
+class CheckpointBody(BaseModel):
+    attempt_id: str = Field(min_length=1,max_length=120)
+    checkpoint_id: str = Field(min_length=1,max_length=120)
+    head_sha: str = Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
+    base_sha: str = Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
+    summary: str = Field(min_length=1,max_length=16000)
+    next_safe_action: str = Field(min_length=1,max_length=4000)
+    open_questions: list[str] = Field(default_factory=list,max_length=50)
+    confirmed: StrictBool
+
+
+class ChatBindBody(BaseModel):
+    expected_generation: StrictInt = Field(ge=0)
+    chat_url: str = Field(max_length=512)
+    reason: str
+    checkpoint_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    confirmed: StrictBool
+
+
+def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False, route_pilot: bool = False) -> FastAPI:
     if not owner_password or len(owner_password) < 12:
         raise ValueError("AUTOLOOP_UI_PASSWORD_REQUIRED_MIN_12")
     if not secure_cookie and not str(engine.url).startswith("sqlite:///"):
@@ -136,13 +168,51 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     def resume_task(task_id: str, body: CommandBody, _session: str = Depends(require_write)) -> dict:
         return dispatcher.resume_owner_stop(task_id=task_id, idempotency_key=body.idempotency_key)
 
+    if route_pilot and not gateway_pilot:
+        raise ValueError("ROUTE_PILOT_REQUIRES_GATEWAY")
     if gateway_pilot:
-        gateway = GatewayDelivery(engine)
+        gateway = GatewayDelivery(engine, route_pilot=route_pilot)
 
         def gateway_write(request: Request, session: str = Depends(require_write)) -> str:
             if request.headers.get("Origin") != str(request.base_url).rstrip("/"):
                 raise HTTPException(status_code=403, detail="GATEWAY_ORIGIN_REQUIRED")
             return session
+
+        if route_pilot:
+            routes = ChatRoutes(engine)
+
+            @app.post("/api/gateway/projects/{project_id}/claim")
+            def claim_gateway(project_id: str, body: GatewayClaimBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return dispatcher.claim_next(worker_id="browser-gateway", project_id=project_id,
+                    generation=body.generation, idempotency_key=body.idempotency_key)
+
+            @app.post("/api/gateway/tasks/{task_id}/checkpoint")
+            def save_checkpoint(task_id: str, body: CheckpointBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return context_tracker.checkpoint(task_id=task_id, **body.model_dump(exclude={"confirmed"}))
+
+            @app.get("/api/gateway/routes/{project_id}/checkpoint")
+            def handoff_checkpoint(project_id: str, generation: int, _session: str = Depends(require_owner)):
+                return routes.checkpoint_for_handoff(project_id, generation)
+
+            @app.post("/api/gateway/routes/{project_id}/handoff")
+            def confirm_handoff(project_id: str, body: HandoffBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return routes.confirm_handoff(project_id, body.generation, body.checkpoint_hash)
+
+            @app.get("/api/gateway/routes")
+            def chat_routes(_session: str = Depends(require_owner)) -> list[dict]:
+                return routes.list()
+
+            @app.post("/api/gateway/routes/{project_id}")
+            def chat_bind(project_id: str, body: ChatBindBody, _session: str = Depends(gateway_write)) -> dict:
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return routes.bind(project_id=project_id, **body.model_dump(exclude={"confirmed"}))
 
         @app.get("/api/gateway/commands")
         def gateway_commands(_session: str = Depends(require_owner)) -> list[dict]:

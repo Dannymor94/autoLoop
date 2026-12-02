@@ -147,15 +147,42 @@ class Dispatcher:
         session.add(Outbox(id=str(uuid.uuid4()), task_id=task.id, attempt_id=attempt_id, request_id=request_id, operation=operation, payload=payload, payload_hash=digest, status="PENDING", delivery_attempts=0))
         return receipt
 
-    def claim_next(self, *, worker_id: str, idempotency_key: str) -> dict | None:
+    def claim_next(self, *, worker_id: str, idempotency_key: str, project_id: str | None = None, generation: int | None = None) -> dict | None:
         """Atomically claim one task, assign fence and publish one durable command."""
         if not worker_id or not idempotency_key:
             raise DispatchRejected("INVALID_CLAIM")
+        if generation is not None and (worker_id != "browser-gateway" or not project_id or type(generation) is not int or generation < 1):
+            raise DispatchRejected("INVALID_GATEWAY_CLAIM")
         with write_tx(self.engine) as session:
+            if worker_id == "browser-gateway" and project_id is not None:
+                from autoloop.chat_routes import active_route
+                route = active_route(session, project_id)
+                if route is None or generation != route.generation:
+                    raise DispatchRejected("STALE_OR_MISSING_CHAT_GENERATION")
+                if not route.handoff_confirmed:
+                    raise DispatchRejected("CHAT_HANDOFF_NOT_CONFIRMED")
             existing = self._existing_command(session, key=idempotency_key, operation="START")
             if existing is not None:
+                prior = session.get(Attempt, existing.result.get("attempt_id"))
+                task = session.get(Task, existing.task_id)
+                if prior is None or prior.worker_id != worker_id or (project_id is not None and task.project_id != project_id):
+                    raise DispatchRejected("IDEMPOTENCY_CONFLICT")
+                prior_outbox = session.scalar(select(Outbox).where(Outbox.request_id == existing.request_id))
+                if generation is not None and (prior_outbox is None or prior_outbox.payload.get("generation") != generation):
+                    raise DispatchRejected("IDEMPOTENCY_CONFLICT")
                 return {"request_id": existing.request_id, **existing.result}
-            for task in session.scalars(select(Task).where(Task.state == "READY").order_by(Task.created_at, Task.id)).all():
+            query = select(Task).where(Task.state == "READY")
+            if project_id is not None:
+                query = query.where(Task.project_id == project_id)
+            if worker_id == "browser-gateway" and project_id is not None:
+                busy = session.scalar(select(Task).where(Task.project_id == project_id, Task.state.in_(("RUNNING","VERIFYING","MERGING"))).limit(1))
+                if busy is not None:
+                    raise DispatchRejected("PROJECT_BUSY")
+            from autoloop.chat_routes import active_route
+            for task in session.scalars(query.order_by(Task.created_at, Task.id)).all():
+                route = active_route(session, task.project_id)
+                if route is not None and not route.handoff_confirmed:
+                    continue
                 if not self._dependencies_done(session, task):
                     continue
                 lease = session.get(Lease, task.id)
@@ -172,6 +199,8 @@ class Dispatcher:
                 task.current_attempt_id = attempt_id
                 self._transition(session, task, event="CLAIM_ATTEMPT", guards={"dependencies_done", "lease_granted", "fencing_token_valid"}, attempt_id=attempt_id)
                 payload = {"project_id": task.project_id, "task_id": task.id, "attempt_id": attempt_id, "fencing_token": lease.fencing_token, "worker_id": worker_id, "instructions": task.instructions, "instructions_hash": task.instructions_hash, "acceptance_spec_hash": task.acceptance_spec_hash}
+                if generation is not None:
+                    payload["generation"] = generation
                 receipt = self._create_command(session, task, operation="START", key=idempotency_key, payload=payload, attempt_id=attempt_id, status="PENDING")
                 return {"request_id": receipt.request_id, "task_id": task.id, "attempt_id": attempt_id, "fencing_token": lease.fencing_token}
             return None
@@ -258,6 +287,10 @@ class Dispatcher:
             task = self._require_task(session, task_id)
             if task.state != "BLOCKED" or task.block_reason != "OWNER_STOP":
                 raise DispatchRejected("NOT_OWNER_STOP")
+            from autoloop.chat_routes import active_route
+            route = active_route(session, task.project_id)
+            if route is not None and not route.handoff_confirmed:
+                raise DispatchRejected("CHAT_HANDOFF_NOT_CONFIRMED")
             lease = session.get(Lease, task.id)
             if lease is not None and lease.worker_id is not None:
                 raise DispatchRejected("LEASE_STILL_ACTIVE")

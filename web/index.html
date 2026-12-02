@@ -29,11 +29,27 @@
       <section id="dashboard" hidden>
         <div class="toolbar"><h2>Задачи</h2><div class="actions"><button id="refresh" type="button">Обновить</button><button id="logout" type="button">Выйти</button></div></div>
         <div id="tasks" class="tasks" aria-live="polite"></div>
+        <section id="gateway-panel" class="card" hidden>
+          <h2>Чаты и доставка</h2>
+          <p class="hint">Тестовый закрытый контур. Команды отправляются вручную. ACK не завершает задачу.</p>
+          <label for="gateway-project">Проект</label><select id="gateway-project"></select>
+          <div id="gateway-route"></div>
+          <details><summary>Привязать или заменить чат</summary>
+            <label for="gateway-url">Точный URL чата ChatGPT</label><input id="gateway-url" type="url" autocomplete="off">
+            <label for="gateway-reason">Причина</label><select id="gateway-reason"><option value="INITIAL">Первичная привязка</option><option value="CONTEXT_LIMIT">Лимит контекста</option><option value="OWNER_CHANGE">Ручная смена</option></select>
+            <label for="gateway-checkpoint">SHA-256 сохранённого checkpoint (при смене)</label><input id="gateway-checkpoint" autocomplete="off">
+            <button id="gateway-bind" type="button">Подтвердить привязку</button>
+          </details>
+          <button id="gateway-claim" type="button">Выделить одну готовую задачу</button>
+          <div id="gateway-commands"></div>
+          <textarea id="gateway-payload" readonly hidden rows="8" aria-label="Зарезервированная команда"></textarea>
+          <button id="gateway-clear" type="button" hidden>Очистить локальный текст</button>
+        </section>
         <p class="hint">Stop сначала отправляет команду. До подтверждения процесса задача остаётся RUNNING.</p>
       </section>
 
       <p id="notice" class="notice" role="status" aria-live="polite"></p>
-      <footer>autoLoop v0.3-dev · управление через состояния и доказательства, без публичного shell</footer>
+      <footer>autoLoop v0.5-dev · управление через состояния и доказательства, без публичного shell</footer>
     </main>
   </body>
 </html>
