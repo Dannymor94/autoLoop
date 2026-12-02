@@ -28,23 +28,23 @@ export function badgeFor(observation,receipts={}){
   if(Object.hasOwn(receipts,c.command_id))return {text:"",title:"autoLoop: ожидается ACK или сверка"};
   return {text:"1",title:"autoLoop: новая команда"};
 }
-export function createPoller({read,write,fetcher=fetchQueue,now=Date.now,onUpdate=async()=>{}}){
+export function createPoller({read,write,fetcher=fetchQueue,now=Date.now,onUpdate=async()=>{},key=KEY,validate=validateObservation}){
   let pending=null,pendingForce=false;
   async function run(force){
-    const old=(await read(KEY))[KEY]||null;
+    const old=(await read(key))[key]||null;
     const t=now();
     if(old&&((old.error&&t<old.nextAt)||(!force&&t<old.nextAt))){
       await onUpdate(old);return old;
     }
     let next;
     try{
-      const snapshot=validateObservation(old,await fetcher());
+      const snapshot=validate(old,await fetcher());
       next={snapshot,checkedAt:now(),error:null,failures:0,nextAt:now()+PERIOD};
     }catch(e){
       const failures=(old?.failures||0)+1;
       next={snapshot:old?.snapshot||null,checkedAt:old?.checkedAt||null,error:String(e.message||e),failures,nextAt:now()+delayFor(e,failures,now())};
     }
-    await write({[KEY]:next});await onUpdate(next);return next;
+    await write({[key]:next});await onUpdate(next);return next;
   }
   return {refresh(force=false){
     if(pending){
