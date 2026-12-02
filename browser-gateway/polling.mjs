@@ -1,5 +1,5 @@
 import {fetchQueue,validateQueue,ready} from "./queue.mjs";
-const KEY="queueObservation";
+export const KEY="queueObservationAL508";
 const PERIOD=180000,MAX_BACKOFF=3600000;
 export function validateObservation(old,q){
   validateQueue(q);
