@@ -172,3 +172,14 @@ class UsageSample(Base):
     context_percent: Mapped[float | None]
     subscription_remaining: Mapped[int | None] = mapped_column(Integer)
 
+
+
+class ChatRoute(Base):
+    """Private owner-attested chat history; immutable generations."""
+    __tablename__ = "chat_routes"
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.id"), primary_key=True)
+    generation: Mapped[int] = mapped_column(Integer, primary_key=True)
+    chat_url: Mapped[str] = mapped_column(String(512), unique=True, nullable=False)
+    checkpoint_hash: Mapped[str | None] = mapped_column(String(64))
+    reason: Mapped[str] = mapped_column(String(32), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
