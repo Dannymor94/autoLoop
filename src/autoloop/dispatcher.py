@@ -298,6 +298,8 @@ class Dispatcher:
             outbox = session.scalar(select(Outbox).where(Outbox.request_id == request_id))
             if outbox is None or outbox.payload_hash != payload_digest:
                 raise DispatchRejected("OUTBOX_HASH_MISMATCH")
+            if outbox.payload.get("worker_id") == "browser-gateway":
+                raise DispatchRejected("GATEWAY_COMMAND_REQUIRES_OWNER_HANDOFF")
             outbox.status = "DELIVERED"
             receipt = session.get(CommandReceipt, request_id)
             if receipt is not None and receipt.status == "PENDING":
