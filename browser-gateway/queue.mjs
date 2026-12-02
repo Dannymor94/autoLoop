@@ -27,10 +27,20 @@ export function validateQueue(q){
 }
 export async function fetchQueue(fetcher=fetch){
   const r=await fetcher(SOURCE,{cache:"no-store",credentials:"omit",redirect:"error",signal:AbortSignal.timeout(12000),headers:{Accept:"application/vnd.github+json"}});
-  if(!r.ok)throw Error("GitHub: HTTP "+r.status);
+  if(!r.ok){
+    const e=Error("GitHub: HTTP "+r.status);
+    if(r.status===429||r.status===403){
+      const retry=r.headers?.get("retry-after"),reset=r.headers?.get("x-ratelimit-reset");
+      const retryAt=retry?( /^\d+$/.test(retry)?Date.now()+Number(retry)*1000:Date.parse(retry)):NaN;
+      const resetAt=r.headers?.get("x-ratelimit-remaining")==="0"&&reset?Number(reset)*1000:NaN;
+      const times=[retryAt,resetAt].filter(Number.isFinite);
+      if(times.length)e.retryAt=Math.max(...times);
+    }
+    throw e;
+  }
   const x=await r.json();
   if(x.encoding!=="base64"||typeof x.content!=="string"||x.content.length>24000||! /^[a-f0-9]{40}$/.test(x.sha||""))fail();
-  return validateQueue(JSON.parse(atob(x.content.replace(/\s/g,""))));
+  return validateQueue(JSON.parse(new TextDecoder("utf-8",{fatal:true}).decode(Uint8Array.from(atob(x.content.replace(/\s/g,"")),c=>c.charCodeAt(0)))));
 }
 export function ready(q){return validateQueue(q).commands.find(c=>c.state==="READY")||null}
 export function commandText(c){
