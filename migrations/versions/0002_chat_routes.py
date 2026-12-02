@@ -13,6 +13,7 @@ def upgrade():
         sa.Column("generation", sa.Integer(), primary_key=True),
         sa.Column("chat_url", sa.String(512), nullable=False, unique=True),
         sa.Column("checkpoint_hash", sa.String(64), nullable=True),
+        sa.Column("handoff_confirmed", sa.Boolean(), nullable=False),
         sa.Column("reason", sa.String(32), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False))
 
