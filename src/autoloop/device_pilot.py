@@ -7,7 +7,7 @@ import hashlib
 import re
 import secrets
 import threading
-import time
+from time import monotonic
 
 from fastapi import Depends, HTTPException, Request
 from pydantic import BaseModel, Field, StrictBool
@@ -41,7 +41,7 @@ def install_device_pilot(app, *, engine, extension_id, sessions, require_write):
             raise HTTPException(403, "LOOPBACK_ONLY")
 
     def purge():
-        now = time.monotonic()
+        now = monotonic()
         for key, record in list(records.items()):
             owner = sessions.get(record["owner"])
             if record["expires"] <= now or not owner or owner[0] <= now:
@@ -66,7 +66,7 @@ def install_device_pilot(app, *, engine, extension_id, sessions, require_write):
             raise HTTPException(403, "OWNER_CONFIRMATION_REQUIRED")
         with lock:
             purge()
-            if owner not in sessions or sessions[owner][0] <= time.monotonic():
+            if owner not in sessions or sessions[owner][0] <= monotonic():
                 raise HTTPException(401, "OWNER_LOGIN_REQUIRED")
             row = next((r for r in gateway.list_commands() if r["request_id"] == body.request_id), None)
             if row is None or row["delivery_state"] not in ("READY","RECONCILE_REQUIRED"):
@@ -79,7 +79,7 @@ def install_device_pilot(app, *, engine, extension_id, sessions, require_write):
                 raise HTTPException(429, "TICKET_LIMIT")
             token = secrets.token_urlsafe(32)
             digest = hashlib.sha256(token.encode()).hexdigest()
-            records[digest] = {"owner": owner, "expires": time.monotonic()+TTL, "scope": dict(row)}
+            records[digest] = {"owner": owner, "expires": monotonic()+TTL, "scope": dict(row)}
             return {"ticket": token, "expires_in_seconds": TTL, "request_id": body.request_id}
 
     def use(operation, body, request):
