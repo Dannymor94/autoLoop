@@ -10,12 +10,13 @@ import time
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictBool, StrictInt
 from sqlalchemy import Engine, text
 from sqlalchemy.orm import Session
 
 from autoloop.context import ContextTracker
 from autoloop.dispatcher import DispatchRejected, Dispatcher
+from autoloop.gateway_delivery import GatewayDelivery
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -31,7 +32,15 @@ class CommandBody(BaseModel):
     idempotency_key: str = Field(min_length=8, max_length=200)
 
 
-def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True) -> FastAPI:
+class GatewayBody(BaseModel):
+    project_id: str = Field(min_length=1, max_length=120)
+    attempt_id: str = Field(min_length=1, max_length=120)
+    fencing_token: StrictInt = Field(gt=0)
+    payload_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed: StrictBool
+
+
+def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False) -> FastAPI:
     if not owner_password or len(owner_password) < 12:
         raise ValueError("AUTOLOOP_UI_PASSWORD_REQUIRED_MIN_12")
     if not secure_cookie and not str(engine.url).startswith("sqlite:///"):
@@ -126,6 +135,30 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     @app.post("/api/tasks/{task_id}/resume")
     def resume_task(task_id: str, body: CommandBody, _session: str = Depends(require_write)) -> dict:
         return dispatcher.resume_owner_stop(task_id=task_id, idempotency_key=body.idempotency_key)
+
+    if gateway_pilot:
+        gateway = GatewayDelivery(engine)
+
+        def gateway_write(request: Request, session: str = Depends(require_write)) -> str:
+            if request.headers.get("Origin") != str(request.base_url).rstrip("/"):
+                raise HTTPException(status_code=403, detail="GATEWAY_ORIGIN_REQUIRED")
+            return session
+
+        @app.get("/api/gateway/commands")
+        def gateway_commands(_session: str = Depends(require_owner)) -> list[dict]:
+            return gateway.list_commands()
+
+        @app.post("/api/gateway/commands/{request_id}/reserve")
+        def gateway_reserve(request_id: str, body: GatewayBody, _session: str = Depends(gateway_write)) -> dict:
+            if not body.confirmed:
+                raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+            return gateway.reserve(request_id=request_id, **body.model_dump(exclude={"confirmed"}))
+
+        @app.post("/api/gateway/commands/{request_id}/ack")
+        def gateway_ack(request_id: str, body: GatewayBody, _session: str = Depends(gateway_write)) -> dict:
+            if not body.confirmed:
+                raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+            return gateway.ack(request_id=request_id, **body.model_dump(exclude={"confirmed"}))
 
     app.mount("/ui", StaticFiles(directory=ROOT / "web", html=True), name="ui")
     return app
