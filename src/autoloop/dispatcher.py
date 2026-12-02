@@ -159,6 +159,8 @@ class Dispatcher:
                 route = active_route(session, project_id)
                 if route is None or generation != route.generation:
                     raise DispatchRejected("STALE_OR_MISSING_CHAT_GENERATION")
+                if not route.handoff_confirmed:
+                    raise DispatchRejected("CHAT_HANDOFF_NOT_CONFIRMED")
             existing = self._existing_command(session, key=idempotency_key, operation="START")
             if existing is not None:
                 prior = session.get(Attempt, existing.result.get("attempt_id"))
