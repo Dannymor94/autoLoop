@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from autoloop.context import ContextTracker
 from autoloop.dispatcher import DispatchRejected, Dispatcher
 from autoloop.gateway_delivery import GatewayDelivery
+from autoloop.chat_routes import ChatRoutes
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -38,9 +39,18 @@ class GatewayBody(BaseModel):
     fencing_token: StrictInt = Field(gt=0)
     payload_digest: str = Field(pattern=r"^[a-f0-9]{64}$")
     confirmed: StrictBool
+    generation: StrictInt | None = Field(default=None, gt=0)
 
 
-def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False) -> FastAPI:
+class ChatBindBody(BaseModel):
+    expected_generation: StrictInt = Field(ge=0)
+    chat_url: str = Field(max_length=512)
+    reason: str
+    checkpoint_hash: str | None = Field(default=None, pattern=r"^[a-f0-9]{64}$")
+    confirmed: StrictBool
+
+
+def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False, route_pilot: bool = False) -> FastAPI:
     if not owner_password or len(owner_password) < 12:
         raise ValueError("AUTOLOOP_UI_PASSWORD_REQUIRED_MIN_12")
     if not secure_cookie and not str(engine.url).startswith("sqlite:///"):
@@ -136,13 +146,28 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     def resume_task(task_id: str, body: CommandBody, _session: str = Depends(require_write)) -> dict:
         return dispatcher.resume_owner_stop(task_id=task_id, idempotency_key=body.idempotency_key)
 
+    if route_pilot and not gateway_pilot:
+        raise ValueError("ROUTE_PILOT_REQUIRES_GATEWAY")
     if gateway_pilot:
-        gateway = GatewayDelivery(engine)
+        gateway = GatewayDelivery(engine, route_pilot=route_pilot)
 
         def gateway_write(request: Request, session: str = Depends(require_write)) -> str:
             if request.headers.get("Origin") != str(request.base_url).rstrip("/"):
                 raise HTTPException(status_code=403, detail="GATEWAY_ORIGIN_REQUIRED")
             return session
+
+        if route_pilot:
+            routes = ChatRoutes(engine)
+
+            @app.get("/api/gateway/routes")
+            def chat_routes(_session: str = Depends(require_owner)) -> list[dict]:
+                return routes.list()
+
+            @app.post("/api/gateway/routes/{project_id}")
+            def chat_bind(project_id: str, body: ChatBindBody, _session: str = Depends(gateway_write)) -> dict:
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return routes.bind(project_id=project_id, **body.model_dump(exclude={"confirmed"}))
 
         @app.get("/api/gateway/commands")
         def gateway_commands(_session: str = Depends(require_owner)) -> list[dict]:
