@@ -1,6 +1,6 @@
 {
   "schema": 1,
   "fixture": "AL-510-RACE",
-  "revision": 0,
-  "winner": null
+  "revision": 1,
+  "winner": "A"
 }
