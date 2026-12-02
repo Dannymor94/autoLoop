@@ -2,7 +2,7 @@
 
 // All credentials are delivered through an HttpOnly SameSite cookie.
 // CSRF stays in JS memory only, never in localStorage/sessionStorage.
-let csrf = null;
+let csrf = null, devicePilot = false;
 const pendingStops = new Set();
 const $ = (id) => document.getElementById(id);
 
@@ -103,6 +103,7 @@ async function restore() {
   try {
     const session = await api("/api/session");
     csrf = session.csrf_token;
+    devicePilot = session.device_pilot === true;
     showAuthenticated(true);
     await refresh();
   } catch (_error) {
@@ -125,11 +126,13 @@ $("logout").addEventListener("click", async () => {
 });
 $("refresh").addEventListener("click", () => refresh().catch((error) => notice(error.message)));
 setInterval(() => { if (csrf) refresh().catch((error) => notice(error.message)); }, 5000);
-let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, gatewayReadEpoch = 0, visibleReceipt = null, visibleCheckpoint = null;
+let gatewayRoutes = [], gatewayRows = [], gatewayTasks = [], gatewayBusy = false, gatewayEpoch = 0, gatewayReadEpoch = 0, visibleReceipt = null, visibleCheckpoint = null, ticketPreview = null;
 function clearGateway() {
   gatewayEpoch++;
   visibleReceipt = null;
   visibleCheckpoint = null;
+  ticketPreview = null;
+  $("gateway-ticket-panel").hidden = true;
   $("gateway-payload").value = "";
   $("gateway-payload").hidden = true;
   $("gateway-clear").hidden = true;
@@ -198,6 +201,18 @@ function renderGateway() {
         clearGateway();notice("Подтверждение доставки записано.");
       }));b.disabled=gatewayBusy;item.append(b);
     }
+    if(devicePilot && ["READY","RECONCILE_REQUIRED"].includes(row.delivery_state)){
+      const ticket=button("Создать билет Chrome (5 мин)",()=>gatewayAction(async()=>{
+        if(!confirm("Выдать одноразовый доступ к команде "+row.task_id+" для Chrome?"))return;
+        clearGateway();const epoch=gatewayEpoch,key=csrf;
+        const result=await api("/api/gateway/device-ticket",{method:"POST",body:{request_id:row.request_id,confirmed:true}});
+        if(epoch!==gatewayEpoch||csrf!==key||$("gateway-project").value!==row.project_id)return;
+        if(result.request_id!==row.request_id||typeof result.ticket!=="string")throw new Error("Билет не подтверждён");
+        ticketPreview={token:result.ticket,request_id:row.request_id,project:row.project_id,expires:Date.now()+Math.min(result.expires_in_seconds,300)*1000};
+        $("gateway-ticket-panel").hidden=false;$("gateway-clear").hidden=false;
+        notice("Скопируйте билет в отдельное расширение autoLoop Private. Не отправляйте его в чат.");
+      }));ticket.disabled=gatewayBusy;item.append(ticket);
+    }
     return item;
   }));
 }
@@ -213,6 +228,7 @@ async function refreshGateway(tasks){
     select.replaceChildren(...projects.map(p=>{const o=document.createElement("option");o.value=p;o.textContent=p;return o;}));
     if(projects.includes(previous))select.value=previous;
     if(visibleCheckpoint&&!routes.some(r=>r.project_id===select.value&&r.project_id===visibleCheckpoint.project&&r.generation===visibleCheckpoint.generation&&r.checkpoint_hash===visibleCheckpoint.digest&&!r.handoff_confirmed))clearGateway();
+    if(ticketPreview&&(Date.now()>=ticketPreview.expires||!rows.some(r=>r.request_id===ticketPreview.request_id&&r.project_id===select.value&&["READY","RECONCILE_REQUIRED"].includes(r.delivery_state))))clearGateway();
     if(visibleReceipt&&!rows.some(r=>r.request_id===visibleReceipt&&r.project_id===select.value&&r.delivery_state==="RECONCILE_REQUIRED"))clearGateway();
     $("gateway-panel").hidden=false;renderGateway();
   }catch(error){if(epoch!==gatewayReadEpoch)return;clearGateway();gatewayRoutes=[];gatewayRows=[];gatewayTasks=[];$("gateway-panel").hidden=true;}
@@ -224,6 +240,12 @@ async function gatewayAction(fn){
 }
 $("gateway-project").addEventListener("change",()=>{clearGateway();renderGateway();});
 $("gateway-clear").addEventListener("click",clearGateway);
+$("gateway-ticket-copy").addEventListener("click",async()=>{
+  const preview=ticketPreview;
+  if(!csrf||!preview||Date.now()>=preview.expires||$("gateway-project").value!==preview.project){clearGateway();return;}
+  try{await navigator.clipboard.writeText(preview.token);clearGateway();notice("Билет скопирован. Вставьте только в autoLoop Private, не в чат.");}
+  catch(error){clearGateway();notice("Не удалось скопировать билет. Выдайте новый через панель.");}
+});
 $("gateway-bind").addEventListener("click",()=>gatewayAction(async()=>{
   const project=$("gateway-project").value,route=selectedRoute(),chat_url=$("gateway-url").value.trim(),reason=$("gateway-reason").value;
   if(!confirm("Подтверждаете точный чат для "+project+"?"))return;

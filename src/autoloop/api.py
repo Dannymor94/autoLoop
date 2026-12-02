@@ -18,6 +18,7 @@ from autoloop.context import ContextTracker
 from autoloop.dispatcher import DispatchRejected, Dispatcher
 from autoloop.gateway_delivery import GatewayDelivery
 from autoloop.chat_routes import ChatRoutes
+from autoloop.device_pilot import install_device_pilot
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -72,7 +73,7 @@ class ChatBindBody(BaseModel):
     confirmed: StrictBool
 
 
-def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False, route_pilot: bool = False) -> FastAPI:
+def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = True, gateway_pilot: bool = False, route_pilot: bool = False, device_extension_id: str | None = None) -> FastAPI:
     if not owner_password or len(owner_password) < 12:
         raise ValueError("AUTOLOOP_UI_PASSWORD_REQUIRED_MIN_12")
     if not secure_cookie and not str(engine.url).startswith("sqlite:///"):
@@ -82,6 +83,7 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     app = FastAPI(title="autoLoop owner API", version="0.3.0-dev", docs_url=None, redoc_url=None, openapi_url=None)
     sessions: dict[str, tuple[float, str]] = {}
     login_failures: dict[str, list[float]] = defaultdict(list)
+    revoke_device_tickets = lambda _session: None
 
     @app.exception_handler(DispatchRejected)
     def rejected(_request: Request, exc: DispatchRejected) -> JSONResponse:
@@ -140,11 +142,12 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
     @app.get("/api/session")
     def session_info(session: str = Depends(require_owner)) -> dict:
         # CSRF is ephemeral and held in JS memory only, never localStorage.
-        return {"authenticated": True, "csrf_token": sessions[session][1]}
+        return {"authenticated": True, "csrf_token": sessions[session][1], "device_pilot": device_extension_id is not None}
 
     @app.post("/api/logout")
     def logout(response: Response, session: str = Depends(require_write)) -> dict:
         sessions.pop(session, None)
+        revoke_device_tickets(session)
         response.delete_cookie(COOKIE_NAME, path="/")
         return {"status": "LOGGED_OUT"}
 
@@ -229,6 +232,12 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
             if not body.confirmed:
                 raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
             return gateway.ack(request_id=request_id, **body.model_dump(exclude={"confirmed"}))
+
+    if device_extension_id is not None:
+        if not (gateway_pilot and route_pilot) or secure_cookie:
+            raise ValueError("DEVICE_PILOT_REQUIRES_LOOPBACK_ROUTE_MODE")
+        revoke_device_tickets = install_device_pilot(app, engine=engine,
+            extension_id=device_extension_id, sessions=sessions, require_write=require_write)
 
     app.mount("/ui", StaticFiles(directory=ROOT / "web", html=True), name="ui")
     return app

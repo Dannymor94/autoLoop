@@ -1,0 +1,7 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>autoLoop Private</title><link rel="stylesheet" href="popup.css"></head><body>
+<h1>autoLoop Private</h1><p class="hint">v0.6 · локальный тестовый режим</p>
+<p id="status" role="status">Введите билет владельца в нужном чате.</p>
+<label for="ticket">Билет команды (5 минут)</label><input id="ticket" type="password" autocomplete="off" spellcheck="false">
+<button id="connect">Проверить билет и чат</button><div id="scope" hidden><p id="identity"></p><button id="reserve" disabled>Резервировать и скопировать</button><button id="ack" disabled>Подтвердить доставку</button></div>
+<button id="clear">Очистить билет</button><p class="hint">Отправка вручную. ACK не является результатом задачи. При потере ответа не повторяйте отправку.</p>
+<script type="module" src="popup.mjs"></script></body></html>

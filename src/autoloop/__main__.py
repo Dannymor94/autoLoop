@@ -48,6 +48,8 @@ def parser() -> argparse.ArgumentParser:
     p.add_argument("--key", default=None)
     p = actions.add_parser("serve")
     p.add_argument("--port", type=int, default=8765)
+    p.add_argument("--private-pilot", action="store_true")
+    p.add_argument("--extension-id", default=None)
     return top
 
 
@@ -55,6 +57,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     if args.action == "serve" and not os.environ.get("AUTOLOOP_OWNER_PASSWORD"):
         print("Set AUTOLOOP_OWNER_PASSWORD (12+ characters) before serving the owner UI", file=sys.stderr)
+        return 2
+    if args.action == "serve" and args.extension_id is not None and (not args.private_pilot or args.port != 8765):
+        print("Chrome pilot requires --private-pilot and port 8765", file=sys.stderr)
         return 2
     args.db.parent.mkdir(parents=True, exist_ok=True)
     url = sqlite_url(args.db)
@@ -90,7 +95,8 @@ def main(argv: list[str] | None = None) -> int:
             # rejected by browsers on non-TLS remote HTTP, so local HTTP uses
             # a host-only HttpOnly cookie. For a TLS deployment, instantiate
             # create_app(..., secure_cookie=True) behind a trusted proxy.
-            app = create_app(engine, owner_password=os.environ["AUTOLOOP_OWNER_PASSWORD"], secure_cookie=False)
+            app = create_app(engine, owner_password=os.environ["AUTOLOOP_OWNER_PASSWORD"], secure_cookie=False,
+                gateway_pilot=args.private_pilot, route_pilot=args.private_pilot, device_extension_id=args.extension_id)
             # Deliberately loopback-only. Remote access is through an
             # authenticated private tunnel, never a public shell endpoint.
             uvicorn.run(app, host="127.0.0.1", port=args.port, proxy_headers=False)

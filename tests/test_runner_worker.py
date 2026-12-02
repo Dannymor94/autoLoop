@@ -67,6 +67,34 @@ class RunnerWorkerTests(unittest.TestCase):
         with Session(self.engine) as session:
             self.assertIsNone(session.get(RunnerSession, self.claim["request_id"]))
 
+    def test_mock_result_reconciles_after_worker_restart(self) -> None:
+        self.worker.deliver_start(request_id=self.claim["request_id"], adapter=self.adapter, worktree=self.worktree)
+        self.assertEqual(self.dispatcher.get_task("A")["state"], "RUNNING")
+        worker = RunnerWorker(self.engine)
+        result = worker.collect_mock_result(self.claim["request_id"])
+        self.assertEqual(result["state"], "VERIFYING")
+        self.assertEqual(worker.collect_mock_result(self.claim["request_id"]), result)
+        self.assertEqual(self.dispatcher.pending_outbox(), [])
+
+    def test_stale_start_cannot_launch_after_orphan_recovery(self) -> None:
+        self.dispatcher.mark_orphaned(task_id="A", expected_fence=1, runner_quiescence_confirmed=True)
+        with self.assertRaisesRegex(DispatchRejected, "STALE_FENCING_TOKEN"):
+            self.worker.deliver_start(request_id=self.claim["request_id"], adapter=self.adapter, worktree=self.worktree)
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(RunnerSession,self.claim["request_id"]))
+
+    def test_pending_stop_prevents_new_launch(self) -> None:
+        self.dispatcher.request_stop(task_id="A", idempotency_key="stop-before-start")
+        with self.assertRaisesRegex(DispatchRejected, "OWNER_STOP_PENDING"):
+            self.worker.deliver_start(request_id=self.claim["request_id"], adapter=self.adapter, worktree=self.worktree)
+        with Session(self.engine) as session:
+            self.assertIsNone(session.get(RunnerSession,self.claim["request_id"]))
+
+    def test_missing_result_cannot_advance_state(self) -> None:
+        with self.assertRaisesRegex(DispatchRejected, "MOCK_RESULT_NOT_PROVEN"):
+            self.worker.collect_mock_result(self.claim["request_id"])
+        self.assertEqual(self.dispatcher.get_task("A")["state"],"RUNNING")
+
 
 if __name__ == "__main__":
     unittest.main()
