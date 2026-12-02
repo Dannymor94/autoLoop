@@ -13,7 +13,7 @@ class PrivateBrowserTests(unittest.TestCase):
         program = r"""
 import assert from "node:assert/strict";
 import {webcrypto} from "node:crypto";
-globalThis.crypto=webcrypto;
+Object.defineProperty(globalThis,"crypto",{value:webcrypto,configurable:true});
 import {validRoute,validTicket,canonical,sha256,validateScope,verifyPayload} from "./browser-private/core.mjs";
 const url="https://chatgpt.com/c/synthetic-chat-0001";
 assert(validRoute(url));
