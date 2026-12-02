@@ -47,6 +47,23 @@ class GatewayClaimBody(CommandBody):
     confirmed: StrictBool
 
 
+class HandoffBody(BaseModel):
+    generation: StrictInt = Field(gt=0)
+    checkpoint_hash: str = Field(pattern=r"^[a-f0-9]{64}$")
+    confirmed: StrictBool
+
+
+class CheckpointBody(BaseModel):
+    attempt_id: str = Field(min_length=1,max_length=120)
+    checkpoint_id: str = Field(min_length=1,max_length=120)
+    head_sha: str = Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
+    base_sha: str = Field(pattern=r"^(?:[a-f0-9]{40}|[a-f0-9]{64})$")
+    summary: str = Field(min_length=1,max_length=16000)
+    next_safe_action: str = Field(min_length=1,max_length=4000)
+    open_questions: list[str] = Field(default_factory=list,max_length=50)
+    confirmed: StrictBool
+
+
 class ChatBindBody(BaseModel):
     expected_generation: StrictInt = Field(ge=0)
     chat_url: str = Field(max_length=512)
@@ -170,6 +187,22 @@ def create_app(engine: Engine, *, owner_password: str, secure_cookie: bool = Tru
                     raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
                 return dispatcher.claim_next(worker_id="browser-gateway", project_id=project_id,
                     generation=body.generation, idempotency_key=body.idempotency_key)
+
+            @app.post("/api/gateway/tasks/{task_id}/checkpoint")
+            def save_checkpoint(task_id: str, body: CheckpointBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return context_tracker.checkpoint(task_id=task_id, **body.model_dump(exclude={"confirmed"}))
+
+            @app.get("/api/gateway/routes/{project_id}/checkpoint")
+            def handoff_checkpoint(project_id: str, generation: int, _session: str = Depends(require_owner)):
+                return routes.checkpoint_for_handoff(project_id, generation)
+
+            @app.post("/api/gateway/routes/{project_id}/handoff")
+            def confirm_handoff(project_id: str, body: HandoffBody, _session: str = Depends(gateway_write)):
+                if not body.confirmed:
+                    raise HTTPException(status_code=403, detail="OWNER_CONFIRMATION_REQUIRED")
+                return routes.confirm_handoff(project_id, body.generation, body.checkpoint_hash)
 
             @app.get("/api/gateway/routes")
             def chat_routes(_session: str = Depends(require_owner)) -> list[dict]:
