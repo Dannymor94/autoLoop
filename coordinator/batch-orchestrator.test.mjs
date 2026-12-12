@@ -53,6 +53,6 @@ for(const [name,mutate,error] of [
  ['missing result log',(h,i)=>h.logs.set(i.run_id+1000,'noise'),'BAD_RESULT_LOG'],
  ['duplicate result log',(h,i)=>h.logs.set(i.run_id+1000,h.logs.get(i.run_id+1000)+'\n'+h.logs.get(i.run_id+1000)),'BAD_RESULT_LOG'],
  ['wrong digest',(h,i)=>{i.result_sha256='f'.repeat(64)},'RESULT_IDENTITY_CHANGED'],
- ['missing immutable blob',(h,i)=>{const b=JSON.parse(h.logs.get(i.run_id+1000).split(' AL514_RESULT ')[1]).blob;h.blobs.delete(b)},'BAD_RESULT_BLOB']
+ ['missing immutable blob',(h,i)=>{const b=JSON.parse(h.logs.get(i.run_id+1000).split(' AL514_RESULT ')[1]).blob;const original=h.reader.blob;h.reader.blob=async sha=>sha===b?undefined:original(sha)},'BAD_RESULT_BLOB']
 ])test(name,async()=>{const h=harness(),i=await h.execute('autoLoop',1);mutate(h,i);const before=h.writes();await assert.rejects(runOperation(accept(h,i)),new RegExp(error));assert.equal(h.writes(),before);});
 test('duplicate acceptance rejected and no extra write',async()=>{const h=harness(),i=await h.execute('autoLoop',1);await runOperation(accept(h,i));const before=h.writes();await assert.rejects(runOperation(accept(h,i)));assert.equal(h.writes(),before);});
