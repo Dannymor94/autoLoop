@@ -1,0 +1,27 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {collectEvidence,parseExecutionLog} from './al514-evidence-reader.mjs';
+import {planAcceptance,ackText} from '../browser-loop/acceptance.mjs';
+import {deliveryIdentity} from '../browser-loop/delivery-identity.mjs';
+const REPO='Dannymor94/autoLoop',BRANCH='smoke/al-514-chat-loop',COMMIT='a'.repeat(40),BLOB='b'.repeat(40),RUN=101;
+const PINS={'.github/workflows/al514-chat-loop.yml':'fe9125630a3e06179231137a708cc3f3b3371ae0','scripts/chat_loop.py':'c8b84640e3086ea0e8c08e06cf4bb08cb094e154','scripts/browser_queue.py':'81ea60a6121e63e89760c598befe67a689664c20','tests/test_chat_loop.py':'5e33ba4a967c499bf6e39b8155641fd05052a630'};
+const started='2026-12-02T20:41:01Z',ended='2026-12-02T20:41:05Z',stamp='2026-12-02T20:41:05.9112139Z';
+const owner={id:129791508,login:'Dannymor94'};
+function fixture(){
+ const current={schema:1,epoch:'al514-loop-1',revision:3,rounds:[{round:1,state:'RESULT',claim:{input_commit:COMMIT,run_id:RUN,run_attempt:1},result:{value:{check:'triangular-sum',n:1,value:1},sha256:'8cf925f1dce9d93e95f3d67288e388d219ab6e80c0d1314e23cfffc0d7ee32b2'},ack:null},...[2,3].map(round=>({round,state:'WAITING',claim:null,result:null,ack:null}))]};
+ const identity=deliveryIdentity(current),input=structuredClone(current);input.revision=1;Object.assign(input.rounds[0],{state:'READY',claim:null,result:null});
+ const run={id:RUN,run_attempt:1,head_sha:COMMIT,head_branch:BRANCH,path:'.github/workflows/al514-chat-loop.yml',event:'push',status:'completed',conclusion:'success',actor:owner,repository:{full_name:REPO},updated_at:'2026-12-02T20:41:09Z'};
+ const jobs={total_count:2,jobs:[['checks','Fixed loop protocol tests'],['execute','CAS claim and fixed synthetic task']].map(([name,s],i)=>({id:i+1,name,run_id:RUN,run_attempt:1,head_sha:COMMIT,status:'completed',conclusion:'success',steps:[{name:s,status:'completed',conclusion:'success',started_at:started,completed_at:ended}]}))};
+ const result={status:'RESULT',round:1,run_id:RUN,revision:3,blob:BLOB};
+ const log=JSON.stringify(result,null,2).split('\n').map(l=>stamp+' '+l).join('\n');
+ const comments=[{id:21,body:ackText(identity),user:owner,issue_url:'https://api.github.com/repos/'+REPO+'/issues/30',created_at:'2026-12-02T20:42:00Z',updated_at:'2026-12-02T20:42:00Z'}];
+ const s={current,input,identity,run,jobs,log,comments,pins:{...PINS},reads:0,issueReads:0};
+ s.reader={file:async(path,ref)=>{if(path==='loop-state.json'){if(ref===BRANCH){s.reads++;return {sha:s.reads===2&&s.changeBlob?'f'.repeat(40):BLOB,content:JSON.stringify(s.current)}}assert.equal(ref,COMMIT);return {sha:'c'.repeat(40),content:JSON.stringify(s.input)}}assert.equal(ref,COMMIT);return {sha:s.pins[path],content:'fixed fixture'}},json:async(path)=>{if(path.endsWith('/jobs?per_page=100'))return s.jobs;if(path==='/actions/runs/101/attempts/1')return s.run;if(path==='/issues/30'){s.issueReads++;return {number:30,comments:s.comments.length+(s.badCount&&s.issueReads===2?1:0)}}if(path.startsWith('/issues/30/comments?per_page=100&page=')){const p=Number(path.split('=').at(-1));return s.comments.slice((p-1)*100,p*100)}throw Error('UNEXPECTED_PATH')},log:async(id)=>{assert.equal(id,2);return s.log}};return s;
+}
+test('collect and plan one exact owner-authorized fixture',async()=>{const f=fixture(),e=await collectEvidence(f.identity,f.reader),p=await planAcceptance(e);assert.equal(p.next.revision,5);assert.equal(p.next.rounds[0].state,'ACKED');assert.equal(p.next.rounds[1].state,'READY');assert.equal(f.reads,2)});
+test('missing owner ACK is not inferred from result',async()=>{const f=fixture();f.comments=[];const e=await collectEvidence(f.identity,f.reader);await assert.rejects(planAcceptance(e),/ACK_MISSING_OR_DUPLICATE/)});
+for(const [name,mutate,error] of [
+ ['foreign scope',f=>f.identity.repository='foreign','BAD_IDENTITY'],['stale identity',f=>f.identity.run_id=102,'IDENTITY_CHANGED'],['changed workflow',f=>f.pins['.github/workflows/al514-chat-loop.yml']='f'.repeat(40),'UNTRUSTED_SOURCE'],['wrong attempt',f=>f.run.run_attempt=2,'BAD_RUN'],['wrong run actor',f=>f.run.actor={id:1,login:'other'},'BAD_RUN'],['failed workflow',f=>f.run.conclusion='failure','BAD_RUN'],['incomplete jobs',f=>f.jobs.total_count=3,'BAD_JOBS'],['job step not completed',f=>f.jobs.jobs[1].steps[0].status='in_progress','BAD_JOB'],['duplicate log result',f=>f.log+='\n'+f.log,'MISSING_OR_AMBIGUOUS_RESULT_LOG'],['log outside step',f=>f.log=f.log.replaceAll(stamp,'2026-12-02T20:41:07Z'),'MISSING_OR_AMBIGUOUS_RESULT_LOG'],['wrong result blob',f=>f.log=f.log.replace(BLOB,'f'.repeat(40)),'BAD_EXECUTION_EVIDENCE'],['changed comments count',f=>f.badCount=true,'INCOMPLETE_COMMENTS'],['duplicate comment ids',f=>f.comments.push({...f.comments[0]}),'COMMENT_PAGINATION_CONFLICT'],['concurrent queue change',f=>f.changeBlob=true,'STALE_EVIDENCE']
+])test(name,async()=>{const f=fixture();mutate(f);await assert.rejects(collectEvidence(f.identity,f.reader),e=>e.message===error)});
+test('pagination reaches second page and preserves unique exact receipt',async()=>{const f=fixture();f.comments=[...Array.from({length:100},(_,i)=>({id:1000+i,body:'noise'})),...f.comments];const e=await collectEvidence(f.identity,f.reader);assert.equal(e.comments.length,101);assert.equal((await planAcceptance(e)).next.rounds[0].ack,21)});
+test('parser rejects invalid step interval',()=>assert.throws(()=>parseExecutionLog(fixture().log,{started_at:ended,completed_at:started}),/BAD_LOG/));
