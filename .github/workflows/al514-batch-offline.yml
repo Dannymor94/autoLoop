@@ -27,4 +27,4 @@ jobs:
       - name: Read-only evidence and bounded project model
         run: node --test coordinator/*.test.mjs
       - name: Patch recipe syntax
-        run: python3 -m py_compile gateway-patches/batch01/apply.py
+        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py
