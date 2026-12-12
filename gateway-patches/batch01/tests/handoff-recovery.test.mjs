@@ -1,0 +1,7 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';
+import {previewReservation,reconcilePreview} from '../handoff-recovery.mjs';
+const identity={repository:'Dannymor94/autoLoop',branch:'smoke/al-514-chat-loop',path:'loop-state.json',epoch:'al514-loop-1',revision:3,round:1,input_commit:'a'.repeat(40),run_id:101,run_attempt:1,result_sha256:'b'.repeat(64)};
+const binding={tabId:1,windowId:2,documentId:'doc',url:'https://chatgpt.com/c/abcdefgh1'};
+const receipt=previewReservation(identity,binding,10),args={receipt,identity,binding,confirmedNotSent:true};
+test('same receipt restores the same identity without mutation',()=>{const before=structuredClone(receipt);assert.equal(reconcilePreview(args),true);assert.deepEqual(receipt,before)});
+for(const [name,extra,code] of [['no confirmation',{confirmedNotSent:false},'OWNER_CONFIRMATION_REQUIRED'],['foreign route',{binding:{...binding,url:'https://chatgpt.com/c/abcdefgh2'}},'RECONCILE_REQUIRED'],['new document',{binding:{...binding,documentId:'new'}},'RECONCILE_REQUIRED'],['different round',{identity:{...identity,round:2}},'RECONCILE_REQUIRED'],['legacy reservation without binding',{receipt:{identity,state:'PREPARED_NOT_SENT',at:10}},'RECONCILE_REQUIRED'],['unknown receipt state',{receipt:{...receipt,state:'UNKNOWN'}},'RECONCILE_REQUIRED'],['invalid clock',{receipt:{...receipt,at:-1}},'RECONCILE_REQUIRED']])test(name,()=>assert.throws(()=>reconcilePreview({...args,...extra}),new RegExp(code)));
