@@ -1,0 +1,39 @@
+# INACTIVE TEMPLATE. Copy to .github/workflows/al514-batch-live.yml only in the
+# isolated synthetic branch after review of approved commit and environment.
+name: AL-514 fixed synthetic batch
+
+on:
+  push:
+    branches: [smoke/al-514-batch-2]
+    paths: [batch-command.json]
+
+permissions:
+  contents: read
+
+# No concurrency group: GitHub can replace pending runs in such a group.
+# Whole-ledger CAS, exact command precondition and one unresolved claim gate
+# prevent duplicate work. Stale or conflicting commands fail closed.
+jobs:
+  fixed-batch:
+    name: fixed-batch
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/smoke/al-514-batch-2' && github.actor_id == '129791508' && github.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: al514-synthetic
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Bounded operation
+        env:
+          AL514_ENABLE: ${{ vars.AL514_ENABLE }}
+          AL514_APPROVED_COMMIT: ${{ vars.AL514_APPROVED_COMMIT }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node coordinator/batch-entry.mjs
