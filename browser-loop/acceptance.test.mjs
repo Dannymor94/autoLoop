@@ -21,12 +21,12 @@ for(const [mutate,error] of [
  [e=>e.identity.run_id++,"IDENTITY_CHANGED"],[e=>e.input.revision++,"Некорректная очередь"],[e=>e.run.run_attempt++,"BAD_RUN"],[e=>e.run.actor={id:1,login:"other"},"BAD_RUN"],[e=>e.run.head_sha="f".repeat(40),"BAD_RUN"],[e=>e.run.conclusion="failure","BAD_RUN"],[e=>e.run.path="wrong","BAD_RUN"],[e=>e.jobs[0].steps[0].conclusion="failure","BAD_JOB"],[e=>e.jobs[1].run_attempt++,"BAD_JOB"],[e=>e.jobs.push(e.jobs[1]),"BAD_JOBS"],[e=>e.executeResult.blob="c".repeat(40),"BAD_EXECUTION_EVIDENCE"],[e=>e.commentsComplete=false,"INCOMPLETE_COMMENTS"],[e=>e.comments=[],"ACK_MISSING_OR_DUPLICATE"],[e=>e.comments.push({...e.comments[0],id:777}),"ACK_MISSING_OR_DUPLICATE"],[e=>e.comments[0].user={id:2,login:"other"},"ACK_UNVERIFIED"],[e=>e.comments[0].issue_url="https://invalid","ACK_UNVERIFIED"],[e=>e.comments[0].updated_at="2026-12-12T10:02:00Z","ACK_UNVERIFIED"],[e=>e.comments[0].created_at=e.comments[0].updated_at="2026-12-12T09:00:00Z","ACK_UNVERIFIED"]
 ])await test(async()=>{const e=fixture();mutate(e);await assert.rejects(planAcceptance(e),x=>x.message===error)});
 await test(async()=>{const e=fixture(2);e.comments[0].id=201;await assert.rejects(planAcceptance(e),/ACK_REUSED/)});
-for(const mode of ["success","lost","conflict","read-failed","stale"]){
+for(const mode of ["success","lost","conflict","read-failed","stale","advanced","advanced-tampered"]){
  await test(async()=>{const e=fixture();let reads=0,writes=0,live={snapshot:e.current,blob:e.blob};
  const read=async()=>{reads++;if(mode==="read-failed"&&reads===2)throw Error("READ");return structuredClone(mode==="stale"?{...live,blob:"f".repeat(40)}:live)};
- const cas=async(blob,next)=>{writes++;assert.equal(blob,live.blob);if(mode==="conflict")throw Error("409");live={snapshot:next,blob:"b".repeat(40)};if(mode==="lost")throw Error("lost response")};
+ const cas=async(blob,next)=>{writes++;assert.equal(blob,live.blob);if(mode==="conflict")throw Error("409");live={snapshot:next,blob:"b".repeat(40)};if(mode.startsWith("advanced")){const later=fixture(2).current;later.rounds[0]=structuredClone(next.rounds[0]);if(mode==="advanced-tampered")later.rounds[0].ack=999;live={snapshot:later,blob:"c".repeat(40)};throw Error("lost response")}if(mode==="lost")throw Error("lost response")};
  if(mode==="stale"){await assert.rejects(acceptOnce(e,{read,cas}),/CAS_PRECONDITION_CHANGED/);assert.equal(writes,0)}
- else {const r=await acceptOnce(e,{read,cas});assert.equal(r.status,mode==="success"?"ACCEPTED":mode==="lost"?"RECONCILED":"RECONCILE_REQUIRED");assert.equal(writes,1)}
+ else {const r=await acceptOnce(e,{read,cas});assert.equal(r.status,mode==="success"?"ACCEPTED":mode==="lost"?"RECONCILED":mode==="advanced"?"RECONCILED_ADVANCED":"RECONCILE_REQUIRED");assert.equal(writes,1)}
  });
 }
 console.log("AL-514 acceptance: "+count+" cases PASS");
