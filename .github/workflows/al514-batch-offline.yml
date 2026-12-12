@@ -1,0 +1,30 @@
+name: AL-514 offline batch verification
+
+on:
+  push:
+    branches: [dev/al514-gateway-050]
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Result identity and acceptance
+        run: |
+          node browser-loop/delivery-identity.test.mjs
+          node browser-loop/acceptance.test.mjs
+      - name: Read-only evidence and bounded project model
+        run: node --test coordinator/*.test.mjs
+      - name: Patch recipe syntax
+        run: python3 -m py_compile gateway-patches/batch01/apply.py
