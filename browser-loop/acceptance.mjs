@@ -48,7 +48,13 @@ export async function acceptOnce(evidence,{read,cas}){
  try{await cas(plan.expectedBlob,structuredClone(plan.next));}catch{writeError=true;}
  try{
   const after=await read();
-  if(sha(after?.blob)&&after.blob!==plan.expectedBlob&&eq(after.snapshot,plan.next))return {status:writeError?"RECONCILED":"ACCEPTED",revision:plan.next.revision};
+  if(sha(after?.blob)&&after.blob!==plan.expectedBlob){
+   if(eq(after.snapshot,plan.next))return {status:writeError?"RECONCILED":"ACCEPTED",revision:plan.next.revision};
+   // A successful acceptance may already have triggered the next run. Require a
+   // valid monotonic extension with the exact accepted receipt preserved.
+   await validate(after.snapshot,plan.next);
+   if(after.snapshot.revision>plan.next.revision)return {status:"RECONCILED_ADVANCED",revision:after.snapshot.revision};
+  }
  }catch{}
  return {status:"RECONCILE_REQUIRED",revision:null};
 }
