@@ -28,9 +28,10 @@ def main():
             [ROOT/'batch01/apply.py',archive,tmp/'b01'],
             [ROOT/'batch02/apply.py',tmp/'b01',tmp/'b02',ROOT.parent/'coordinator/cloud-batch.mjs'],
             [ROOT/'batch03/apply.py',tmp/'b02',tmp/'b03'],
+            [ROOT/'batch04/apply.py',tmp/'b03',tmp/'b04'],
         ]:
             subprocess.run([sys.executable,*map(str,args)],check=True)
-        tree=tmp/'b03'
+        tree=tmp/'b04'
         files=sorted(tree.glob('tests/*.test.mjs'))
         if not files:raise ValueError('missing tests')
         result=subprocess.run(['node','--test',*map(str,files)],cwd=tree,check=True,capture_output=True,text=True)
