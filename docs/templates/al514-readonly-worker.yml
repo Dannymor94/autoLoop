@@ -1,0 +1,24 @@
+# INACTIVE template. External coordinator and exact reviewed code pins required.
+name: AL-514 read-only synthetic worker
+on:
+  push:
+    branches: [smoke/al-514-batch-2]
+    paths: [dispatch-journal.json]
+permissions:
+  contents: read
+jobs:
+  readonly-worker:
+    name: readonly-worker
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/smoke/al-514-batch-2' && github.actor_id == '129791508' && github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'AL514 READONLY DISPATCH ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Fixed read-only result
+        run: node coordinator/readonly-worker.mjs
