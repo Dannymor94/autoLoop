@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
     profile=Path(temp)/'profile'
     def launch(live=False):
         resolver='--host-resolver-rules=MAP chatgpt.com ~NOTFOUND' if live else '--host-resolver-rules=MAP api.github.com ~NOTFOUND, MAP chatgpt.com ~NOTFOUND'
-        ctx=pw.chromium.launch_persistent_context(str(Path(temp)/'live-profile' if live else profile),channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],args=['--no-sandbox','--disable-background-networking',resolver,f'--disable-extensions-except={root}',f'--load-extension={root}'])
+        ctx=pw.chromium.launch_persistent_context(str(Path(temp)/'live-profile' if live else profile),channel='chromium',headless=True,viewport={'width':400,'height':600},ignore_default_args=['--disable-extensions'],args=['--no-sandbox','--disable-background-networking',resolver,f'--disable-extensions-except={root}',f'--load-extension={root}'])
         ctx.set_default_timeout(15000)
         sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker',timeout=20000)
         base=sw.url.rsplit('/',1)[0]
@@ -54,7 +54,14 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         print('PASS real Chromium worker, three-project monitor, one-shot alarm, no early GET',flush=True)
         # Reopen actual popup page to read persisted status rather than rely on a UI polling race.
         page.reload();expect(page.locator('#queueProjects')).to_contain_text('demo-B')
+        expect(page.locator('#cancel')).to_be_in_viewport(ratio=1)
+        expect(page.locator('#queueProjects')).to_contain_text('Готов к выполнению')
+        page.locator('#diagnostics').scroll_into_view_if_needed()
+        expect(page.locator('#cancel')).to_be_in_viewport(ratio=1)
+        page.screenshot(path=str(evidence/'sticky-stop.png'))
+        page.locator('header').scroll_into_view_if_needed()
         page.screenshot(path=str(evidence/'monitor.png'),full_page=True)
+        print('PASS STOP remains visible at 400x600 viewport and after scrolling',flush=True)
         assert req(page,'TOGGLE',alias='demo-A')['ok']
         r=req(page,'STATUS')
         assert [p['disabled'] for p in r['monitor']['projects']]==[False,True,False]
