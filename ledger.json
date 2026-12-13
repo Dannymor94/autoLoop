@@ -1,27 +1,54 @@
 {
   "schema": 1,
   "epoch": "al514-ro-proof-1",
-  "revision": 2,
-  "state": "CLAIMED",
+  "revision": 3,
+  "state": "RESULT",
   "base_commit": "4f7606880dcf249af93ba5c95318ed1833c160d3",
   "tasks": [
     {
       "project": "autoLoop",
       "round": 1,
       "claim_id": "al514-ro-proof-1:autoLoop:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
-      "state": "CLAIMED"
+      "state": "RESULT",
+      "result": {
+        "check": "triangular-sum",
+        "project": "autoLoop",
+        "round": 1,
+        "value": 1
+      },
+      "sha256": "c834131647810eb4e7e35406e075336ed300655e0460f0040da34466ffe46025"
     },
     {
       "project": "demo-A",
       "round": 1,
       "claim_id": "al514-ro-proof-1:demo-A:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
-      "state": "CLAIMED"
+      "state": "RESULT",
+      "result": {
+        "check": "triangular-sum",
+        "project": "demo-A",
+        "round": 1,
+        "value": 1
+      },
+      "sha256": "e6975e0ba8385d703da25cd2c7297c199df7b937439d1bea26dcfba8bcb3bfee"
     },
     {
       "project": "demo-B",
       "round": 1,
       "claim_id": "al514-ro-proof-1:demo-B:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
-      "state": "CLAIMED"
+      "state": "RESULT",
+      "result": {
+        "check": "triangular-sum",
+        "project": "demo-B",
+        "round": 1,
+        "value": 1
+      },
+      "sha256": "4bb3f836f205a67bd9009316142b684e79c1da49729d43cf6b46b27882da7175"
     }
-  ]
+  ],
+  "execution": {
+    "input_commit": "c55a5a744808642999cf1311af2e92dba7614a05",
+    "run_id": 49066401146,
+    "run_attempt": 1,
+    "job_id": 150929636092
+  }
 }
