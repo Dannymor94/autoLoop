@@ -11,7 +11,7 @@ jobs:
   offline:
     if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508'
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -53,3 +53,16 @@ jobs:
           path: al514-source.zip
           retention-days: 7
           if-no-files-found: error
+      - name: Install pinned Chromium test runtime
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.51.1
+          python3 -m playwright install --with-deps chromium
+      - name: Installed browser smoke (synthetic network only)
+        run: python3 gateway-patches/ci_browser_smoke.py build-a/Gateway-internal-candidate.zip browser-evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: al514-browser-evidence
+          path: browser-evidence/
+          retention-days: 7
+          if-no-files-found: warn
