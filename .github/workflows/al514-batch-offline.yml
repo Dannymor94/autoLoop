@@ -28,3 +28,13 @@ jobs:
         run: node --test coordinator/*.test.mjs
       - name: Patch recipe syntax
         run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py
+      - name: Export exact tracked sources for local reproducibility
+        run: |
+          git archive --format=zip --output=al514-source.zip HEAD coordinator browser-loop gateway-patches
+          sha256sum al514-source.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: al514-source
+          path: al514-source.zip
+          retention-days: 7
+          if-no-files-found: error
