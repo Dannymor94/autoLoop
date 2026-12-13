@@ -1,0 +1,93 @@
+{
+  "schema": 2,
+  "epoch": "al514-batch-2",
+  "revision": 4,
+  "stopGeneration": 1,
+  "stopped": true,
+  "projects": [
+    {
+      "id": "autoLoop",
+      "pauseGeneration": 0,
+      "paused": false,
+      "rounds": [
+        {
+          "round": 1,
+          "state": "READY",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 2,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 3,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        }
+      ]
+    },
+    {
+      "id": "demo-A",
+      "pauseGeneration": 0,
+      "paused": false,
+      "rounds": [
+        {
+          "round": 1,
+          "state": "READY",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 2,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 3,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        }
+      ]
+    },
+    {
+      "id": "demo-B",
+      "pauseGeneration": 0,
+      "paused": false,
+      "rounds": [
+        {
+          "round": 1,
+          "state": "READY",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 2,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        },
+        {
+          "round": 3,
+          "state": "WAITING",
+          "claim": null,
+          "result": null,
+          "receipt": null
+        }
+      ]
+    }
+  ]
+}
