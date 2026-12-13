@@ -1,14 +1,14 @@
 // Capability adapter for the existing GitHub connector, NOT a browser or Actions writer.
 // Provider methods must be bound to the named repository; getRef/updateRef use exact branch.
 // updateRef must enforce expectedHead and fast-forward, not an unconditional REST PATCH.
-import {validatePair,reserve,publish} from './readonly-dispatch.mjs';
-import {WORKER_PINS} from './readonly-dispatch-evidence.mjs';
+import {validatePair,reserve,publish,control} from './readonly-dispatch.mjs';
+import {WORKER_PINS,verifyDispatch} from './readonly-dispatch-evidence.mjs';
 const REPO='Dannymor94/autoLoop',BRANCH='smoke/al-514-batch-2';
 const req=(ok,code)=>{if(!ok)throw Error(code)};
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const files=['README.md','cloud-batch.json','dispatch-journal.json',...WORKER_PINS].sort();
-export function createDispatchStore({provider,approvedCommit,allowWrites=false}){
+export function createDispatchStore({provider,reader,approvedCommit,allowWrites=false}){
  req(hex(approvedCommit),'APPROVED_COMMIT_REQUIRED');
  async function treeAt(head){
   req(hex(head),'BAD_HEAD');const c=await provider.commit(REPO,head);
@@ -35,10 +35,17 @@ export function createDispatchStore({provider,approvedCommit,allowWrites=false})
    req(eq(next,await reserve(live.pair,{baseCommit:expectedHead,project:b.project,round:b.round})),'INVALID_RESERVATION');
    message='AL514 READONLY DISPATCH '+b.id;
   }else if(a?.state==='RESERVED'&&b?.state==='PUBLISHED'&&a.id===b.id){
-   const p=b.publication,r=next.ledger.projects.find(x=>x.id===b.project).rounds[b.round-1];
-   // Caller must independently verify provider evidence before calling publish.
-   req(eq(next,await publish(live.pair,{ticket_id:a.id,base_commit:a.base_commit,project:a.project,round:a.round,...p,result:r.result.value})),'INVALID_PUBLICATION');
+   const p=b.publication;
+   req(reader,'EVIDENCE_READER_REQUIRED');
+   const proof=await verifyDispatch({reader,approvedCommit,claimCommit:p.input_commit,current:live.pair,runId:p.run_id});
+   req(eq(next,await publish(live.pair,proof)),'INVALID_PUBLICATION');
    message='AL514 READONLY RESULT '+a.id;
+  }else if(eq(next.journal,live.pair.journal)){
+   const ops=[{type:'STOP'},{type:'RESUME'},...live.pair.ledger.projects.flatMap(p=>[{type:'PAUSE',project:p.id},{type:'UNPAUSE',project:p.id}])];
+   const matched=[];
+   for(const op of ops){let planned;try{planned=await control(live.pair,op)}catch{continue}if(eq(next,planned))matched.push(op)}
+   req(matched.length===1,'OPERATION_NOT_ENABLED');
+   message='AL514 READONLY CONTROL '+matched[0].type+(matched[0].project?' '+matched[0].project:'');
   }else throw Error('OPERATION_NOT_ENABLED');
   const base=await treeAt(expectedHead);
   const tree=await provider.createTree(REPO,base.tree,[
