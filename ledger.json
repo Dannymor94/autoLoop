@@ -1,27 +1,27 @@
 {
   "schema": 1,
   "epoch": "al514-ro-proof-1",
-  "revision": 1,
-  "state": "READY",
-  "base_commit": null,
+  "revision": 2,
+  "state": "CLAIMED",
+  "base_commit": "4f7606880dcf249af93ba5c95318ed1833c160d3",
   "tasks": [
     {
       "project": "autoLoop",
       "round": 1,
-      "claim_id": null,
-      "state": "READY"
+      "claim_id": "al514-ro-proof-1:autoLoop:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
+      "state": "CLAIMED"
     },
     {
       "project": "demo-A",
       "round": 1,
-      "claim_id": null,
-      "state": "READY"
+      "claim_id": "al514-ro-proof-1:demo-A:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
+      "state": "CLAIMED"
     },
     {
       "project": "demo-B",
       "round": 1,
-      "claim_id": null,
-      "state": "READY"
+      "claim_id": "al514-ro-proof-1:demo-B:1:4f7606880dcf249af93ba5c95318ed1833c160d3",
+      "state": "CLAIMED"
     }
   ]
 }
