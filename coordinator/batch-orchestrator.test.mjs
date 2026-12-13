@@ -7,6 +7,7 @@ const REPO='Dannymor94/autoLoop',BRANCH='smoke/al-514-batch-2',REF='refs/heads/'
 const owner={id:129791508,login:'Dannymor94'},approved='a'.repeat(40);
 const time='2026-12-12T10:00:00Z',end='2026-12-12T10:00:04Z';
 const encode=q=>{const content=JSON.stringify(q);return {sha:gitBlob(Buffer.from(content)),content};};
+const envId=777,review={state:'approved',comment:'confirmed exact command',user:{...owner,type:'User'},environments:[{id:envId,name:'al514-accept',url:'https://api.github.com/repos/Dannymor94/autoLoop/environments/al514-accept'}]};
 function harness(){
  let snapshot=initial(),count=0,id=100,writes=0,mode='ok';
  const commits=new Map(),runs=new Map(),logs=new Map(),blobs=new Map(),jobs=new Map();
@@ -16,16 +17,16 @@ function harness(){
   file:async(path,ref)=>{if(CODE_PATHS.includes(path))return {sha:'d'.repeat(40),content:'fixed source'};const v=commits.get(ref);assert.ok(v);return path==='batch-command.json'?encode(v.command):v.ledger;},
   run:async(id,a)=>{assert.equal(a,1);return structuredClone(runs.get(id));},
   jobs:async(id,a)=>{assert.equal(a,1);return structuredClone(jobs.get(id));},
-  blob:async(b)=>structuredClone(blobs.get(b)),log:async(id)=>logs.get(id)
+  blob:async(b)=>structuredClone(blobs.get(b)),log:async(id)=>logs.get(id),approvals:async()=>[structuredClone(review)]
  };
  function begin(op){
   const commit=(++count).toString(16).padStart(40,'0'),runId=++id;
   const command={schema:1,epoch:'al514-batch-2',expected_blob:saved().blob,...op};
   const context={repository:REPO,ref:REF,eventName:'push',actor:'Dannymor94',actorId:owner.id,triggeringActor:'Dannymor94',attempt:1,runId,commit,workflowRef:REPO+'/'+PATH+'@'+REF};
-  const event={repository:{full_name:REPO},sender:owner,ref:REF,after:commit,deleted:false,forced:false};
+  const event={repository:{full_name:REPO},sender:owner,ref:REF,after:commit,deleted:false,forced:false,head_commit:{message:'AL514 '+op.action+' synthetic command'}};
   commits.set(commit,{command,ledger:encode(snapshot)});
   runs.set(runId,{id:runId,run_attempt:1,head_sha:commit,head_branch:BRANCH,event:'push',path:PATH,repository:{full_name:REPO},head_repository:{full_name:REPO},actor:owner,triggering_actor:owner,status:'in_progress',conclusion:null});
-  return {event,context,approvedCommit:approved,reader,store};
+  return {event,context,approvedCommit:approved,acceptEnvironmentId:envId,reader,store};
  }
  async function execute(project,round){const a=begin({action:'EXECUTE',project,round}),r=await runOperation(a);assert.equal(r.status,'RESULT');const run=runs.get(a.context.runId);run.status='completed';run.conclusion='success';const jobId=run.id+1000;jobs.set(run.id,{total_count:1,jobs:[{id:jobId,name:'fixed-batch',run_id:run.id,run_attempt:1,head_sha:run.head_sha,status:'completed',conclusion:'success',steps:[{name:'Bounded operation',status:'completed',conclusion:'success',started_at:time,completed_at:end}]}]});logs.set(jobId,time+' AL514_RESULT '+JSON.stringify(r.record));return r.record.identity;}
  return {begin,execute,reader,store,commits,runs,logs,jobs,blobs,get:()=>structuredClone(snapshot),writes:()=>writes,mode:v=>mode=v,change:async op=>{snapshot=await transition(snapshot,op);}};
@@ -56,3 +57,13 @@ for(const [name,mutate,error] of [
  ['missing immutable blob',(h,i)=>{const b=JSON.parse(h.logs.get(i.run_id+1000).split(' AL514_RESULT ')[1]).blob;const original=h.reader.blob;h.reader.blob=async sha=>sha===b?undefined:original(sha)},'BAD_RESULT_BLOB']
 ])test(name,async()=>{const h=harness(),i=await h.execute('autoLoop',1);mutate(h,i);const before=h.writes();await assert.rejects(runOperation(accept(h,i)),new RegExp(error));assert.equal(h.writes(),before);});
 test('duplicate acceptance rejected and no extra write',async()=>{const h=harness(),i=await h.execute('autoLoop',1);await runOperation(accept(h,i));const before=h.writes();await assert.rejects(runOperation(accept(h,i)));assert.equal(h.writes(),before);});
+
+for(const [name,mutate,error] of [
+ ['no review',a=>a.reader={...a.reader,approvals:async()=>[]},'APPROVAL_REQUIRED_OR_AMBIGUOUS'],
+ ['wrong reviewer',a=>a.reader={...a.reader,approvals:async()=>[{...review,user:{id:2,login:'other',type:'User'}}]},'APPROVAL_UNVERIFIED'],
+ ['duplicate review',a=>a.reader={...a.reader,approvals:async()=>[review,review]},'APPROVAL_REQUIRED_OR_AMBIGUOUS'],
+ ['rejected review',a=>a.reader={...a.reader,approvals:async()=>[{...review,state:'rejected'}]},'APPROVAL_UNVERIFIED'],
+ ['wrong environment ID',a=>a.acceptEnvironmentId=999,'APPROVAL_ENVIRONMENT_CHANGED'],
+ ['missing environment ID',a=>a.acceptEnvironmentId=undefined,'APPROVAL_CONFIGURATION_REQUIRED'],
+ ['wrong commit routing',a=>a.event.head_commit.message='AL514 EXECUTE other','COMMAND_ROUTE_MISMATCH']
+])test(name,async()=>{const h=harness(),i=await h.execute('autoLoop',1),a=accept(h,i);mutate(a);const before=h.writes();await assert.rejects(runOperation(a),new RegExp(error));assert.equal(h.writes(),before);});
