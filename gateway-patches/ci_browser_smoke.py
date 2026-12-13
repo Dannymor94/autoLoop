@@ -4,7 +4,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright,expect
 
 archive=Path(sys.argv[1]).resolve()
 evidence=Path(sys.argv[2]).resolve()
@@ -26,7 +26,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         base=sw.url.rsplit('/',1)[0]
         page=ctx.new_page()
         page.goto(base+'/popup.html')
-        page.wait_for_function("!document.querySelector('#offline').disabled",timeout=20000)
+        expect(page.locator('#offline')).to_be_enabled(timeout=20000)
         return ctx,sw,page,base
     def req(page,typ,**kw):
         return page.evaluate("async m=>chrome.runtime.sendMessage({version:'0.5.0',...m})",{'type':typ,**kw})
@@ -36,7 +36,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         assert sw.evaluate("chrome.runtime.getManifest().version")=='0.5.0'
         sw.evaluate('(s)=>chrome.storage.local.set({oneShotUiSmoke01:s})',legacy)
         fixture=ctx.new_page();fixture.goto(base+'/fixture.html');fixture.locator('#run').click()
-        fixture.wait_for_function("document.querySelector('#summary').textContent.includes('12/12 PASS')",timeout=15000)
+        expect(fixture.locator('#summary')).to_contain_text('12/12 PASS',timeout=15000)
         assert len(json.loads(fixture.locator('#report').text_content()))==12
         print('PASS installed extension and 12/12 DOM fixture',flush=True)
         sw.evaluate("""q=>{globalThis.__smokeReads=0;globalThis.fetch=async (url,options)=>{if(!url.includes('/contents/cloud-batch.json?ref=smoke/al-514-batch-2')||options.credentials!=='omit'||options.method)throw Error('UNEXPECTED_NETWORK');globalThis.__smokeReads++;return new Response(JSON.stringify({encoding:'base64',sha:'a'.repeat(40),content:btoa(JSON.stringify(q))}),{status:200});}}""",q)
@@ -52,12 +52,12 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         assert abs(a['scheduledTime']-r['monitor']['nextAt'])<1000
         print('PASS real Chromium worker, three-project monitor, one-shot alarm, no early GET',flush=True)
         # Reopen actual popup page to read persisted status rather than rely on a UI polling race.
-        page.reload();page.wait_for_function("document.querySelector('#queueProjects').textContent.includes('demo-B')")
+        page.reload();expect(page.locator('#queueProjects')).to_contain_text('demo-B')
         page.screenshot(path=str(evidence/'monitor.png'),full_page=True)
         assert req(page,'TOGGLE',alias='demo-A')['ok']
         r=req(page,'STATUS')
         assert [p['disabled'] for p in r['monitor']['projects']]==[False,True,False]
-        page.reload();page.wait_for_function("document.querySelector('#queueProjects').textContent.includes('локальная пауза')")
+        page.reload();expect(page.locator('#queueProjects')).to_contain_text('локальная пауза')
         page.screenshot(path=str(evidence/'paused.png'),full_page=True)
         with page.expect_download() as downloaded:page.locator('#exportBatch').click()
         downloaded.value.save_as(str(evidence/'batch-summary.json'))
