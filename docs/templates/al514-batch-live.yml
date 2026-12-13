@@ -19,7 +19,8 @@ jobs:
     if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/smoke/al-514-batch-2' && github.actor_id == '129791508' && github.run_attempt == 1
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    environment: al514-synthetic
+    # Routing alone is not authority: the code checks the command and approval history.
+    environment: ${{ startsWith(github.event.head_commit.message, 'AL514 ACCEPT ') && 'al514-accept' || 'al514-synthetic' }}
     permissions:
       contents: write
       actions: read
@@ -35,5 +36,6 @@ jobs:
         env:
           AL514_ENABLE: ${{ vars.AL514_ENABLE }}
           AL514_APPROVED_COMMIT: ${{ vars.AL514_APPROVED_COMMIT }}
+          AL514_ACCEPT_ENVIRONMENT_ID: ${{ vars.AL514_ACCEPT_ENVIRONMENT_ID }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node coordinator/batch-entry.mjs
