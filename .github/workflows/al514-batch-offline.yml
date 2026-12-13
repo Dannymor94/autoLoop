@@ -38,6 +38,10 @@ jobs:
           cmp build-a/Gateway-internal-candidate.zip build-b/Gateway-internal-candidate.zip
           cat build-a/SHA256SUMS
           tail -8 build-a/TEST-RESULTS.txt
+      - name: Read-only transport to exact built Gateway compatibility
+        run: |
+          python3 -m zipfile -e build-a/Gateway-internal-candidate.zip built-gateway
+          node gateway-patches/ci_readonly_bridge.mjs built-gateway
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: al514-integrated-candidate
