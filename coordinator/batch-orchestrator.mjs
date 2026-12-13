@@ -1,9 +1,10 @@
 // Trusted coordinator candidate, fixed synthetic work only. Never imported by Chrome.
 // The reader is an independently authenticated GitHub adapter. Do not construct it from callback data.
 import {validate,resultIdentity,hash,applyOnce,EPOCH,PROJECTS} from './cloud-batch.mjs';
+import {verifyAcceptanceApproval} from './batch-approval.mjs';
 const REPO='Dannymor94/autoLoop', OWNER=129791508, BRANCH='smoke/al-514-batch-2';
 const REF='refs/heads/'+BRANCH, WORKFLOW='.github/workflows/al514-batch-live.yml';
-export const CODE_PATHS=Object.freeze([WORKFLOW,'coordinator/cloud-batch.mjs','coordinator/batch-store.mjs','coordinator/batch-orchestrator.mjs','coordinator/batch-entry.mjs','coordinator/batch-github-reader.mjs']);
+export const CODE_PATHS=Object.freeze([WORKFLOW,'coordinator/cloud-batch.mjs','coordinator/batch-store.mjs','coordinator/batch-orchestrator.mjs','coordinator/batch-entry.mjs','coordinator/batch-github-reader.mjs','coordinator/batch-approval.mjs']);
 const req=(ok,code)=>{if(!ok)throw Error(code)};
 const hex=(v,n)=>typeof v==='string'&&v.length===n&&/^[a-f0-9]+$/.test(v);
 const pos=n=>Number.isSafeInteger(n)&&n>0;
@@ -84,12 +85,13 @@ async function verifyExecution({reader,approvedCommit,identity,current}){
  return hash({identity,proof_blob:logged.blob,input_blob:input.blob,job_id:job.id,run_id:id,attempt:1,approved_commit:approvedCommit});
 }
 // Event and context must come from the trusted Actions runner, not from a browser or prompt.
-export async function runOperation({event,context,approvedCommit,reader,store}){
+export async function runOperation({event,context,approvedCommit,acceptEnvironmentId,reader,store}){
  req(context?.repository===REPO&&context.ref===REF&&context.eventName==='push'&&context.actorId===OWNER&&context.actor==='Dannymor94'&&context.triggeringActor==='Dannymor94'&&context.attempt===1&&pos(context.runId)&&hex(context.commit,40)&&context.workflowRef===REPO+'/'+WORKFLOW+'@'+REF,'UNTRUSTED_CONTEXT');
  req(event?.repository?.full_name===REPO&&owner(event.sender)&&event.ref===REF&&event.after===context.commit&&event.deleted===false&&event.forced===false,'UNTRUSTED_EVENT');
  await pinCode(reader,approvedCommit,context.commit);
  checkRun(await reader.run(context.runId,1),context.runId,context.commit,'in_progress');
  const cmd=await commandAt(reader,context.commit),input=await ledgerAt(reader,context.commit);
+ req(typeof event.head_commit?.message==='string'&&event.head_commit.message.startsWith('AL514 '+cmd.action+' '),'COMMAND_ROUTE_MISMATCH');
  req(cmd.expected_blob===input.blob,'COMMAND_PRECONDITION_CHANGED');
  const current=await store.read();
  req(current.blob===input.blob&&equal(current.snapshot,input.snapshot),'COMMAND_PRECONDITION_CHANGED');
@@ -113,7 +115,8 @@ export async function runOperation({event,context,approvedCommit,reader,store}){
  if(cmd.action==='ACCEPT'){
   // This owner-origin ACCEPT command is the explicit attestation, not a local preview or mutable comment.
   const identity=cmd.identity,evidenceSha256=await verifyExecution({reader,approvedCommit,identity,current});
-  const receiptId=await hash({identity,owner_id:OWNER,confirmation_commit:context.commit,confirmation_run:context.runId,evidenceSha256});
+  const approval=await verifyAcceptanceApproval({reader,runId:context.runId,commit:context.commit,identity,environmentId:acceptEnvironmentId});
+  const receiptId=await hash({identity,owner_id:OWNER,confirmation_commit:context.commit,confirmation_run:context.runId,evidenceSha256,approval});
   const out=await apply(current,{type:'ACCEPT',project:identity.project,round:identity.round,identity,ownerConfirmed:true,ownerId:OWNER,receiptId,evidenceSha256});
   return {status:out.status,revision:out.revision};
  }
