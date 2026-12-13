@@ -44,4 +44,7 @@ edit('popup.mjs',[
  ("$('handoffStatus').textContent=msg||","$('handoffStatus').textContent=errorText(msg)||"),
  ("$('restore').onclick=()=>{if(confirm('Подтверждаешь, что сообщение этого раунда точно НЕ отправлено? Если не уверен — нажми Отмена.'))void request('RESTORE_CALLBACK',{consent:$('handoffConsent').checked,confirmedNotSent:true,identity:selectedHandoff()?.identity});};","$('bindMain').onclick=()=>{const alias=state?.monitor?.source==='ALBATCH'?$('handoffProject').value:'autoLoop';void request(selectedHandoff()?.bound?'REBIND':'BIND',{alias,consent:$('handoffConsent').checked});};\n$('restore').onclick=()=>{if(confirm('Подтверждаешь: открыт тот же сохранённый чат и сообщение этого раунда точно НЕ отправлено? Если не уверен — нажми Отмена.'))void request('RESTORE_CALLBACK',{consent:$('handoffConsent').checked,confirmedNotSent:true,confirmedSameChat:true,identity:selectedHandoff()?.identity});};"),
 ])
+AFTER={"worker.mjs":"18fd0877a8f62fdb3dd8be6c05e14f15fd353892","handoff-recovery.mjs":"46d243c7a50b6c82cbbca167d754388a30d0aecc","popup.html":"cd2d8f5f2a63a08aafcd78052a37a3983d7ebeae","popup.mjs":"3ce49a8d23dce529549097c1e0ff2459d2faf950","tests/handoff-recovery.test.mjs":"38e6ec67174de3ba4fd5687a75d39ec725b6794b","tests/restart-worker.test.mjs":"30b857b9f50b4f3adca043703342966a8330e461","route-recovery.mjs":"0348de8a356b335c4af379e4ce4632fc81450d97"}
+for rel,h in AFTER.items():
+ if blob(out/rel)!=h:raise ValueError('bad output '+rel)
 print(out)
