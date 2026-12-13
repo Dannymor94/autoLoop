@@ -1,0 +1,19 @@
+name: AL-514 read-only execution proof
+on:
+  push:
+    branches: [smoke/al514-readonly-proof-1]
+    paths: [ledger.json]
+permissions:
+  contents: read
+jobs:
+  readonly-proof:
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/smoke/al514-readonly-proof-1' && github.actor_id == '129791508' && github.run_attempt == 1 && startsWith(github.event.head_commit.message, 'AL514 READONLY CLAIM ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Fixed synthetic results
+        run: python3 -I proof.py

@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "epoch": "al514-ro-proof-1",
+  "revision": 1,
+  "state": "READY",
+  "base_commit": null,
+  "tasks": [
+    {
+      "project": "autoLoop",
+      "round": 1,
+      "claim_id": null,
+      "state": "READY"
+    },
+    {
+      "project": "demo-A",
+      "round": 1,
+      "claim_id": null,
+      "state": "READY"
+    },
+    {
+      "project": "demo-B",
+      "round": 1,
+      "claim_id": null,
+      "state": "READY"
+    }
+  ]
+}
