@@ -27,7 +27,9 @@ jobs:
       - name: Read-only evidence and bounded project model
         run: node --test coordinator/*.test.mjs
       - name: Patch recipe syntax
-        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py
+        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py gateway-patches/batch03/apply.py
+      - name: Explicit route recovery guards
+        run: node --test gateway-patches/batch03/route-recovery.test.mjs
       - name: Export exact tracked sources for local reproducibility
         run: |
           git archive --format=zip --output=al514-source.zip HEAD coordinator browser-loop gateway-patches
