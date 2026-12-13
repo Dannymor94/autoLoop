@@ -1,3 +1,3 @@
-# AL-514 dormant synthetic ledger
+# AL-514 batch-2 stopped synthetic transport
 
-Read-only observation stage only. Initial state: global STOP, revision 4, three fixed synthetic projects, no claims, results or receipts. This ref deliberately contains no .github/workflows directory, no commands and no executable code. Do not copy/activate an execution workflow or clear STOP before external repository/approval protection is independently verified. Existing AL-504 and AL-514 ledgers are not used by this branch.
+Global STOP remains in force; original cloud-batch.json blob unchanged. Empty dispatch journal. Read-only workflow is staged, no write token, no arbitrary task. Only a separate exact central reservation CAS after explicit authorized RESUME can start the fixed first-attempt worker. No acceptance or delivery inferred. Coordinator pinned source and expected-head CAS required; no protected-write workflow.
