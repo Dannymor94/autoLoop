@@ -51,8 +51,7 @@ export async function reserve(pair,{baseCommit,project,round}){
 }
 // verifier supplies authenticated proof from exact immutable claim commit, not callback data.
 // Result binding and publishing are atomic in both files; STOP allows recording already executed
-// reserved work, but never a new reservation. Temporarily clear controls only in the pure
-// transition input, restore them before validation; no intermediate write or control change.
+// reserved work, but never a new reservation. No intermediate write or control change.
 export async function publish(pair,proof){
  await validatePair(pair);const t=pair.journal.records.at(-1);
  req(t?.state==='RESERVED'&&proof?.ticket_id===t.id&&proof.project===t.project&&proof.round===t.round&&proof.base_commit===t.base_commit,'TICKET_MISMATCH');
@@ -70,7 +69,7 @@ export async function control(pair,op){
  req(['STOP','RESUME','PAUSE','UNPAUSE','ACCEPT'].includes(op?.type),'BAD_CONTROL');
  // ACCEPT is invoked only by a separately authorized coordinator after exact independent
  // receipt verification. This pure planner does NOT establish human authorization.
- const next={journal:clone(pair.journal),ledger:await transition(pair.ledger,op)};
+ const next={ledger:await transition(pair.ledger,op),journal:clone(pair.journal)};
  return validatePair(next,pair);
 }
 // One expected-head CAS, no retries. The adapter MUST commit both files in the same tree.
