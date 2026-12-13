@@ -11,15 +11,15 @@ jobs:
   offline:
     if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: '22'
+          node-version: '22.16.0'
       - name: Result identity and acceptance
         run: |
           node browser-loop/delivery-identity.test.mjs
@@ -30,6 +30,19 @@ jobs:
         run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py gateway-patches/batch03/apply.py
       - name: Explicit route recovery guards
         run: node --test gateway-patches/batch03/route-recovery.test.mjs
+      - name: Full integrated browser extension regression and deterministic archive
+        run: |
+          python3 gateway-patches/build.py gateway-patches/baseline/autoLoop-Gateway-v0.5.0-candidate.zip build-a
+          python3 gateway-patches/build.py gateway-patches/baseline/autoLoop-Gateway-v0.5.0-candidate.zip build-b
+          cmp build-a/Gateway-internal-candidate.zip build-b/Gateway-internal-candidate.zip
+          cat build-a/SHA256SUMS
+          tail -8 build-a/TEST-RESULTS.txt
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: al514-integrated-candidate
+          path: build-a/
+          retention-days: 7
+          if-no-files-found: error
       - name: Export exact tracked sources for local reproducibility
         run: |
           git archive --format=zip --output=al514-source.zip HEAD coordinator browser-loop gateway-patches
