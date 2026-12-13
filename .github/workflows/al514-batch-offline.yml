@@ -3,6 +3,7 @@ name: AL-514 offline batch verification
 on:
   push:
     branches: [dev/al514-gateway-050]
+    paths-ignore: ['docs/**']
 
 permissions:
   contents: read
@@ -67,7 +68,7 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
   provider:
-    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508'
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508' && startsWith(github.event.head_commit.message, 'AL514 PROVIDER READ ')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

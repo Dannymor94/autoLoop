@@ -87,9 +87,12 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         r=req(page,'RESUME');assert r['ok'] and not r['config']['paused'] and not r['monitor']['enabled'] and not alarm(sw),r
         assert sw.evaluate("chrome.storage.local.get('oneShotUiSmoke01').then(x=>x.oneShotUiSmoke01)")==legacy
         print('PASS STOP and resume preserve receipt, no automatic monitor restart',flush=True)
-        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':5},indent=2))
+        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':6},indent=2))
     finally:ctx.close()
 
+    if '--live-read' not in sys.argv[3:]:
+        print('SKIP live GitHub GET: requires explicit separately reviewed network probe',flush=True)
+        sys.exit(0)
     # Separate fresh browser profile: one genuine public GitHub GET, no mock or credentials.
     # This branch contains only the STOP seed and README, no workflow or claims.
     ctx,sw,page,base=launch(live=True)
@@ -109,5 +112,5 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         page.screenshot(path=str(evidence/'live-stop.png'),full_page=True)
         assert req(page,'STOP')['ok']
         print('PASS genuine GitHub GET HTTP 200: all three projects central STOP, no early GET or write',flush=True)
-        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_AND_PUBLIC_STOP_READ','live_chat':False,'live_cas':False,'groups':6},indent=2))
+        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_AND_PUBLIC_STOP_READ','live_chat':False,'live_cas':False,'groups':7},indent=2))
     finally:ctx.close()
