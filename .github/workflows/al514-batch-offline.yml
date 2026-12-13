@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
       - name: Install pinned Chromium test runtime
         run: |
-          python3 -m pip install --disable-pip-version-check playwright==1.51.1
+          python3 -m pip install --disable-pip-version-check playwright==1.66.0
           python3 -m playwright install --with-deps chromium
       - name: Installed browser smoke (synthetic network only)
         run: python3 gateway-patches/ci_browser_smoke.py build-a/Gateway-internal-candidate.zip browser-evidence
