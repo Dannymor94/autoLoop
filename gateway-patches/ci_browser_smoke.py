@@ -19,8 +19,9 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
             assert (root/member).resolve().is_relative_to(root.resolve())
         z.extractall(root)
     profile=Path(temp)/'profile'
-    def launch():
-        ctx=pw.chromium.launch_persistent_context(str(profile),channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],args=['--no-sandbox','--disable-background-networking','--host-resolver-rules=MAP api.github.com ~NOTFOUND, MAP chatgpt.com ~NOTFOUND',f'--disable-extensions-except={root}',f'--load-extension={root}'])
+    def launch(live=False):
+        resolver='--host-resolver-rules=MAP chatgpt.com ~NOTFOUND' if live else '--host-resolver-rules=MAP api.github.com ~NOTFOUND, MAP chatgpt.com ~NOTFOUND'
+        ctx=pw.chromium.launch_persistent_context(str(Path(temp)/'live-profile' if live else profile),channel='chromium',headless=True,ignore_default_args=['--disable-extensions'],args=['--no-sandbox','--disable-background-networking',resolver,f'--disable-extensions-except={root}',f'--load-extension={root}'])
         ctx.set_default_timeout(15000)
         sw=ctx.service_workers[0] if ctx.service_workers else ctx.wait_for_event('serviceworker',timeout=20000)
         base=sw.url.rsplit('/',1)[0]
@@ -80,4 +81,26 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         assert sw.evaluate("chrome.storage.local.get('oneShotUiSmoke01').then(x=>x.oneShotUiSmoke01)")==legacy
         print('PASS STOP and resume preserve receipt, no automatic monitor restart',flush=True)
         (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':5},indent=2))
+    finally:ctx.close()
+
+    # Separate fresh browser profile: one genuine public GitHub GET, no mock or credentials.
+    # This branch contains only the STOP seed and README, no workflow or claims.
+    ctx,sw,page,base=launch(live=True)
+    try:
+        assert req(page,'MONITOR_SOURCE',source='ALBATCH')['ok']
+        r=req(page,'MONITOR_ON',consent=True)
+        m=r.get('monitor',{})
+        safe={'source':m.get('source'),'revision':m.get('revision'),'error':m.get('error'),'fresh':m.get('fresh'),'projects':m.get('projects',[]),'history':m.get('history',[])}
+        (evidence/'live-read.json').write_text(json.dumps(safe,indent=2))
+        assert r['ok'] and m['fresh'] and m['revision']==4,{'error':m.get('error'),'revision':m.get('revision')}
+        assert [p['alias'] for p in m['projects']]==projects
+        assert all(p['state']=='PAUSED' and p['centralStopped'] is True and p['identity'] is None for p in m['projects'])
+        assert len(m['history'])==1 and m['history'][0]['http']==200,m['history']
+        assert req(page,'MONITOR_REFRESH')['ok']
+        assert len(req(page,'STATUS')['monitor']['history'])==1
+        page.reload();expect(page.locator('#queueProjects')).to_contain_text('центральный STOP')
+        page.screenshot(path=str(evidence/'live-stop.png'),full_page=True)
+        assert req(page,'STOP')['ok']
+        print('PASS genuine GitHub GET HTTP 200: all three projects central STOP, no early GET or write',flush=True)
+        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_AND_PUBLIC_STOP_READ','live_chat':False,'live_cas':False,'groups':6},indent=2))
     finally:ctx.close()
