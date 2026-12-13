@@ -28,6 +28,7 @@ export function createEvidenceReader({token,fetcher=fetch}={}){
  }
  async function blob(sha){req(hex(sha),'BAD_BLOB_SCOPE');const f=decode(await get('/git/blobs/'+sha),36000);req(f.sha===sha,'BAD_BLOB');return f;}
  async function run(id,attempt){req(positive(id)&&attempt===1,'BAD_RUN_SCOPE');return get('/actions/runs/'+id+'/attempts/1');}
+ async function approvals(id){req(positive(id),'BAD_RUN_SCOPE');return get('/actions/runs/'+id+'/approvals');}
  async function jobs(id,attempt){req(positive(id)&&attempt===1,'BAD_RUN_SCOPE');return get('/actions/runs/'+id+'/attempts/1/jobs?per_page=100');}
  // GitHub returns a short-lived log download URL. Never forward the API Authorization
  // header to it. Redirect is handled explicitly; only the expected HTTPS artifact hosts.
@@ -47,5 +48,5 @@ export function createEvidenceReader({token,fetcher=fetch}={}){
   finally{await reader.cancel().catch(()=>{});reader.releaseLock();}
   return new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks));
  }
- return Object.freeze({file,blob,run,jobs,log});
+ return Object.freeze({file,blob,run,jobs,log,approvals});
 }
