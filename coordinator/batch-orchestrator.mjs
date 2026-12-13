@@ -31,9 +31,10 @@ async function pinCode(reader,approvedCommit,commit){
   req(hex(approved?.sha,40)&&approved.sha===actual?.sha,'UNTRUSTED_SOURCE');
  }
 }
-function checkRun(r,id,commit,status){
- req(r?.id===id&&r.run_attempt===1&&r.head_sha===commit&&r.head_branch===BRANCH&&r.event==='push'&&r.path===WORKFLOW&&r.repository?.full_name===REPO&&r.head_repository?.full_name===REPO&&owner(r.actor)&&owner(r.triggering_actor)&&r.status===status&&(status!=='completed'||r.conclusion==='success'),'BAD_RUN');
+function checkRunIdentity(r,id,commit){
+ req(r?.id===id&&r.run_attempt===1&&r.head_sha===commit&&r.head_branch===BRANCH&&r.event==='push'&&r.path===WORKFLOW&&r.repository?.full_name===REPO&&r.head_repository?.full_name===REPO&&owner(r.actor)&&owner(r.triggering_actor),'BAD_RUN');
 }
+function checkRun(r,id,commit,status){checkRunIdentity(r,id,commit);req(r.status===status&&(status!=='completed'||r.conclusion==='success'),'BAD_RUN');}
 async function commandAt(reader,commit){
  const f=await reader.file('batch-command.json',commit);
  req(hex(f?.sha,40)&&typeof f.content==='string'&&f.content.length<=4096,'BAD_COMMAND_FILE');
@@ -122,4 +123,34 @@ export async function runOperation({event,context,approvedCommit,acceptEnvironme
  }
  const out=await apply(current,{type:cmd.action,project:cmd.project});
  return {status:out.status,revision:out.revision};
+}
+
+// Diagnostic only. No re-execution, no reset, no CAS. A terminal claim without a
+// committed result remains blocked even when a fixed fixture could be recalculated.
+export async function inspectBatch({reader,store,approvedCommit}){
+ const current=await store.read();await validate(current.snapshot);req(hex(current.blob,40),'BAD_BLOB');
+ const items=[];
+ for(const p of current.snapshot.projects){for(const row of p.rounds){
+  const item={project:p.id,round:row.round,state:row.state,paused:p.paused||current.snapshot.stopped,status:row.state};
+  if(row.state==='CLAIMED'||row.state==='RESULT'){
+   item.run_id=row.claim.run_id;item.run_attempt=row.claim.run_attempt;
+   try{
+    if(row.state==='RESULT'){
+     const identity=await resultIdentity(current.snapshot,p.id,row.round);
+     item.evidence_sha256=await verifyExecution({reader,approvedCommit,identity,current});item.status='RESULT_PROOF_VERIFIED';
+    }else{
+     const claim=row.claim;req(claim.run_attempt===1,'BAD_RUN');await pinCode(reader,approvedCommit,claim.input_commit);
+     const cmd=await commandAt(reader,claim.input_commit),input=await ledgerAt(reader,claim.input_commit);
+     req(cmd.action==='EXECUTE'&&cmd.project===p.id&&cmd.round===row.round&&cmd.expected_blob===input.blob,'BAD_EXECUTION_INPUT');
+     req(!input.snapshot.stopped&&input.snapshot.projects.find(x=>x.id===p.id)?.rounds[row.round-1]?.state==='READY'&&!input.snapshot.projects.find(x=>x.id===p.id)?.paused,'BAD_EXECUTION_INPUT');
+     await validate(current.snapshot,input.snapshot);
+     const run=await reader.run(claim.run_id,1);checkRunIdentity(run,claim.run_id,claim.input_commit);
+     item.status=['queued','in_progress','waiting','requested','pending'].includes(run.status)?'WAIT_EXACT_RUN':run.status==='completed'?'TERMINAL_CLAIM_REVIEW_REQUIRED':'UNKNOWN_RUN_STATE';
+    }
+   }catch(e){item.status='RECONCILE_REQUIRED';item.reason=/^[A-Z0-9_]+$/.test(e?.message||'')?e.message:'EVIDENCE_UNAVAILABLE';}
+  }else if(row.state==='ACKED')item.status='ACKED_RECORD_PRESENT';
+  items.push(item);
+ }}
+ const latest=await store.read();req(latest.blob===current.blob&&equal(latest.snapshot,current.snapshot),'DIAGNOSIS_STALE');
+ return {epoch:EPOCH,revision:current.snapshot.revision,blob:current.blob,stopped:current.snapshot.stopped,scope:'READ_ONLY',items};
 }
