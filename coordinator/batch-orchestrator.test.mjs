@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initial,resultIdentity,transition} from './cloud-batch.mjs';
 import {gitBlob} from './batch-store.mjs';
-import {runOperation,parseCommand,CODE_PATHS} from './batch-orchestrator.mjs';
+import {runOperation,parseCommand,CODE_PATHS,inspectBatch} from './batch-orchestrator.mjs';
 const REPO='Dannymor94/autoLoop',BRANCH='smoke/al-514-batch-2',REF='refs/heads/'+BRANCH,PATH='.github/workflows/al514-batch-live.yml';
 const owner={id:129791508,login:'Dannymor94'},approved='a'.repeat(40);
 const time='2026-12-12T10:00:00Z',end='2026-12-12T10:00:04Z';
@@ -67,3 +67,8 @@ for(const [name,mutate,error] of [
  ['missing environment ID',a=>a.acceptEnvironmentId=undefined,'APPROVAL_CONFIGURATION_REQUIRED'],
  ['wrong commit routing',a=>a.event.head_commit.message='AL514 EXECUTE other','COMMAND_ROUTE_MISMATCH']
 ])test(name,async()=>{const h=harness(),i=await h.execute('autoLoop',1),a=accept(h,i);mutate(a);const before=h.writes();await assert.rejects(runOperation(a),new RegExp(error));assert.equal(h.writes(),before);});
+
+test('read-only diagnosis verifies exact result and preserves ledger',async()=>{const h=harness();await h.execute('autoLoop',1);const before=h.writes(),snapshot=h.get(),report=await inspectBatch({reader:h.reader,store:h.store,approvedCommit:approved});assert.equal(report.scope,'READ_ONLY');assert.equal(report.items[0].status,'RESULT_PROOF_VERIFIED');assert.match(report.items[0].evidence_sha256,/^[a-f0-9]{64}$/);assert.equal(h.writes(),before);assert.deepEqual(h.get(),snapshot);});
+for(const state of ['in_progress','completed'])test('unresolved claim '+state+' diagnosed without replay',async()=>{const h=harness(),a=h.begin({action:'EXECUTE',project:'autoLoop',round:1}),claim={input_commit:a.context.commit,run_id:a.context.runId,run_attempt:1};await h.change({type:'CLAIM',project:'autoLoop',round:1,claim});h.runs.get(claim.run_id).status=state;const report=await inspectBatch({reader:h.reader,store:h.store,approvedCommit:approved});assert.equal(report.items[0].status,state==='completed'?'TERMINAL_CLAIM_REVIEW_REQUIRED':'WAIT_EXACT_RUN');assert.equal(h.writes(),0);});
+test('unavailable proof is reported, not accepted',async()=>{const h=harness(),i=await h.execute('autoLoop',1);h.logs.delete(i.run_id+1000);const before=h.writes(),report=await inspectBatch({reader:h.reader,store:h.store,approvedCommit:approved});assert.equal(report.items[0].status,'RECONCILE_REQUIRED');assert.equal(h.writes(),before);});
+test('diagnosis discarded if ledger changes during reads',async()=>{const h=harness();let n=0;const store={read:async()=>{if(++n===2)await h.change({type:'PAUSE',project:'demo-B'});return h.store.read();}};await assert.rejects(inspectBatch({reader:h.reader,store,approvedCommit:approved}),/DIAGNOSIS_STALE/);assert.equal(h.writes(),0);});
