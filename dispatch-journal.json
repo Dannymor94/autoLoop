@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "epoch": "al514-batch-2",
-  "revision": 3,
+  "revision": 4,
   "records": [
     {
       "id": "1bd74f5762a3037fcf8a5e1af9c1413d699011bffb2a43912cf78ffb0ea40ec6",
@@ -22,8 +22,14 @@
       "base_commit": "6abfb181821f0df0512c81cc747598d78ffe7932",
       "project": "demo-A",
       "round": 1,
-      "state": "RESERVED",
-      "publication": null
+      "state": "PUBLISHED",
+      "publication": {
+        "input_commit": "2a607ce17a4124e6aeaee3f623c6b0a57fc2320c",
+        "run_id": 49304022992,
+        "run_attempt": 1,
+        "job_id": 151703546055,
+        "sha256": "e6975e0ba8385d703da25cd2c7297c199df7b937439d1bea26dcfba8bcb3bfee"
+      }
     }
   ]
 }
