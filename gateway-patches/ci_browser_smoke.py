@@ -1,5 +1,7 @@
 """Installed Chromium smoke of exact built Gateway. Disposable profile, synthetic network only."""
 import json
+import hashlib
+import copy
 import sys
 import tempfile
 import zipfile
@@ -107,7 +109,33 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         r=req(page,'RESUME');assert r['ok'] and not r['config']['paused'] and not r['monitor']['enabled'] and not alarm(sw),r
         assert sw.evaluate("chrome.storage.local.get('oneShotUiSmoke01').then(x=>x.oneShotUiSmoke01)")==legacy
         print('PASS STOP and resume preserve receipt, no automatic monitor restart',flush=True)
-        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':7},indent=2))
+        # Real Chrome storage round trip, same RESULT revision and repeated permitted GET.
+        # Move only disposable fixture deadlines, not the production scheduler.
+        result_q=copy.deepcopy(q);result_q['revision']=9
+        for i,p in enumerate(result_q['projects']):
+            value={'check':'triangular-sum','project':p['id'],'round':1,'value':1}
+            p['rounds'][0].update(state='RESULT',claim={'input_commit':f'{i+1:040x}','run_id':100+i,'run_attempt':1},result={'value':value,'sha256':hashlib.sha256(json.dumps(value,separators=(',',':')).encode()).hexdigest()})
+        sw.evaluate("""q=>{globalThis.__smokeReads=0;globalThis.fetch=async (url,options)=>{if(!url.includes('/contents/cloud-batch.json?ref=smoke/al-514-batch-2')||options.credentials!=='omit'||options.method)throw Error('UNEXPECTED_NETWORK');globalThis.__smokeReads++;return new Response(JSON.stringify({encoding:'base64',sha:'a'.repeat(40),content:btoa(JSON.stringify(q))}),{status:200});}}""",result_q)
+        def due():
+            sw.evaluate("""async()=>{const x=await chrome.storage.local.get(['ap060_batch_observation','ap021_network']);const now=Date.now();await chrome.storage.local.set({ap060_batch_observation:{...x.ap060_batch_observation,at:now-181000,next:now},ap021_network:{...x.ap021_network,next:now}})}""")
+        due()
+        r=req(page,'MONITOR_ON',consent=True);assert r['ok'] and r['monitor']['fresh'] and r['monitor']['revision']==9,r
+        observed=sw.evaluate("chrome.storage.local.get('ap060_batch_observation').then(x=>JSON.stringify(x.ap060_batch_observation.snapshot))")
+        print('Chrome reordered JSON keys: '+str(observed!=json.dumps(result_q,separators=(',',':'))),flush=True)
+        assert req(page,'MONITOR_REFRESH')['ok'] and sw.evaluate('globalThis.__smokeReads')==1
+        due()
+        r=req(page,'MONITOR_REFRESH');assert r['ok'] and r['monitor']['fresh'] and r['monitor']['revision']==9 and r['monitor']['error'] is None,r
+        assert sw.evaluate('globalThis.__smokeReads')==2
+        # Explicit recursive key reorder of stored snapshot also cannot change history.
+        sw.evaluate("""async()=>{const x=await chrome.storage.local.get('ap060_batch_observation');const sort=v=>Array.isArray(v)?v.map(sort):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,sort(v[k])])):v;await chrome.storage.local.set({ap060_batch_observation:{...x.ap060_batch_observation,snapshot:sort(x.ap060_batch_observation.snapshot),error:'QUEUE_UNAVAILABLE_OR_INVALID'}})}""")
+        due()
+        r=req(page,'MONITOR_REFRESH');assert r['ok'] and r['monitor']['fresh'] and r['monitor']['revision']==9 and r['monitor']['error'] is None,r
+        assert sw.evaluate('globalThis.__smokeReads')==3
+        assert r['monitor']['projects'][0]['identity']['run_id']==100
+        assert req(page,'STOP')['ok']
+        print('PASS actual Chrome repeated RESULT polls, reordered stored history and recovery from old error',flush=True)
+
+        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':8},indent=2))
     finally:ctx.close()
 
     if '--live-read' not in sys.argv[3:]:

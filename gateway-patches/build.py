@@ -31,9 +31,10 @@ def main():
             [ROOT/'batch04/apply.py',tmp/'b03',tmp/'b04'],
             [ROOT/'batch05/apply.py',tmp/'b04',tmp/'b05'],
             [ROOT/'batch06/apply.py',tmp/'b05',tmp/'b06'],
+            [ROOT/'batch07/apply.py',tmp/'b06',tmp/'b07'],
         ]:
             subprocess.run([sys.executable,*map(str,args)],check=True)
-        tree=tmp/'b06'
+        tree=tmp/'b07'
         files=sorted(tree.glob('tests/*.test.mjs'))
         if not files:raise ValueError('missing tests')
         result=subprocess.run(['node','--test',*map(str,files)],cwd=tree,check=True,capture_output=True,text=True)

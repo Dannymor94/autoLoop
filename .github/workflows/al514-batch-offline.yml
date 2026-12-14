@@ -28,7 +28,7 @@ jobs:
       - name: Read-only evidence and bounded project model
         run: node --test coordinator/*.test.mjs
       - name: Patch recipe syntax
-        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py gateway-patches/batch03/apply.py gateway-patches/batch04/apply.py gateway-patches/batch05/apply.py gateway-patches/batch06/apply.py gateway-patches/build.py
+        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py gateway-patches/batch03/apply.py gateway-patches/batch04/apply.py gateway-patches/batch05/apply.py gateway-patches/batch06/apply.py gateway-patches/batch07/apply.py gateway-patches/build.py
       - name: Explicit route recovery guards
         run: node --test gateway-patches/batch03/route-recovery.test.mjs
       - name: Full integrated browser extension regression and deterministic archive
