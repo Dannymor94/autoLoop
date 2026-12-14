@@ -1,0 +1,15 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {verifySavedRoute,verifyRestoreBinding} from './route-recovery.mjs';
+const a={tabId:1,windowId:1,documentId:'old',url:'https://chatgpt.com/c/abcdefgh1'},b={...a,tabId:2,windowId:2,documentId:'new'};
+test('explicit same-chat rebind after restart',()=>assert.equal(verifySavedRoute({previous:a,target:b,consent:true}),true));
+test('no silent rebind',()=>assert.throws(()=>verifySavedRoute({previous:a,target:b,consent:false}),/CONSENT_REQUIRED/));
+test('different chat rejected',()=>assert.throws(()=>verifySavedRoute({previous:a,target:{...b,url:'https://chatgpt.com/c/abcdefgh2'},consent:true}),/SAVED_CHAT_CHANGED/));
+test('missing prior binding rejected',()=>assert.throws(()=>verifySavedRoute({target:b,consent:true}),/ROUTE_UNAVAILABLE/));
+test('invalid document and URL rejected',()=>{for(const t of [{...b,documentId:''},{...b,url:'https://example.com/c/abcdefgh1'},{...b,url:'https://chatgpt.com/'},{...b,tabId:-1}])assert.throws(()=>verifySavedRoute({previous:a,target:t,consent:true}),/ROUTE_UNAVAILABLE/)});
+test('existing exact document may restore without new attestation',()=>assert.equal(verifyRestoreBinding({previous:a,target:a}),true));
+test('changed document requires new explicit attestation',()=>assert.throws(()=>verifyRestoreBinding({previous:a,target:b}),/REBIND_CONFIRMATION_REQUIRED/));
+test('explicit identical-route recovery does not mutate prior binding',()=>{const before=structuredClone(a);assert.equal(verifyRestoreBinding({previous:a,target:b,confirmedSameChat:true}),true);assert.deepEqual(a,before)});
+test('different URL cannot recover even with consent',()=>assert.throws(()=>verifyRestoreBinding({previous:a,target:{...b,url:'https://chatgpt.com/c/abcdefgh2'},confirmedSameChat:true}),/RECONCILE_REQUIRED/));
+test('old incomplete receipt cannot recover',()=>assert.throws(()=>verifyRestoreBinding({previous:{url:a.url},target:b,confirmedSameChat:true}),/RECONCILE_REQUIRED/));
+test('full project route is pinned not just conversation suffix',()=>assert.throws(()=>verifyRestoreBinding({previous:a,target:{...b,url:'https://chatgpt.com/g/g-p-other/c/abcdefgh1'},confirmedSameChat:true}),/RECONCILE_REQUIRED/));

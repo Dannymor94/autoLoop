@@ -1,0 +1,100 @@
+name: AL-514 offline batch verification
+
+on:
+  push:
+    branches: [dev/al514-gateway-050]
+    paths-ignore: ['docs/**']
+
+permissions:
+  contents: read
+
+jobs:
+  offline:
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Result identity and acceptance
+        run: |
+          node browser-loop/delivery-identity.test.mjs
+          node browser-loop/acceptance.test.mjs
+      - name: Read-only evidence and bounded project model
+        run: node --test coordinator/*.test.mjs
+      - name: Patch recipe syntax
+        run: python3 -m py_compile gateway-patches/batch01/apply.py gateway-patches/batch02/apply.py gateway-patches/batch03/apply.py gateway-patches/batch04/apply.py gateway-patches/batch05/apply.py gateway-patches/batch06/apply.py gateway-patches/batch07/apply.py gateway-patches/build.py
+      - name: Explicit route recovery guards
+        run: node --test gateway-patches/batch03/route-recovery.test.mjs
+      - name: Full integrated browser extension regression and deterministic archive
+        run: |
+          python3 gateway-patches/build.py gateway-patches/baseline/autoLoop-Gateway-v0.5.0-candidate.zip build-a
+          python3 gateway-patches/build.py gateway-patches/baseline/autoLoop-Gateway-v0.5.0-candidate.zip build-b
+          cmp build-a/Gateway-internal-candidate.zip build-b/Gateway-internal-candidate.zip
+          cat build-a/SHA256SUMS
+          tail -8 build-a/TEST-RESULTS.txt
+      - name: Read-only transport to exact built Gateway compatibility
+        run: |
+          python3 -m zipfile -e build-a/Gateway-internal-candidate.zip built-gateway
+          node gateway-patches/ci_readonly_bridge.mjs built-gateway
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: al514-integrated-candidate
+          path: build-a/
+          retention-days: 7
+          if-no-files-found: error
+      - name: Export exact tracked sources for local reproducibility
+        run: |
+          git archive --format=zip --output=al514-source.zip HEAD coordinator browser-loop gateway-patches
+          sha256sum al514-source.zip
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: al514-source
+          path: al514-source.zip
+          retention-days: 7
+          if-no-files-found: error
+      - name: Install pinned Chromium test runtime
+        run: |
+          python3 -m pip install --disable-pip-version-check playwright==1.66.0
+          python3 -m playwright install --with-deps chromium
+      - name: Installed browser smoke (synthetic network only)
+        run: python3 gateway-patches/ci_browser_smoke.py build-a/Gateway-internal-candidate.zip browser-evidence
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: al514-browser-evidence
+          path: browser-evidence/
+          retention-days: 7
+          if-no-files-found: warn
+  provider:
+    if: github.repository == 'Dannymor94/autoLoop' && github.ref == 'refs/heads/dev/al514-gateway-050' && github.actor_id == '129791508' && startsWith(github.event.head_commit.message, 'AL514 PROVIDER READ ')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22.16.0'
+      - name: Real GitHub provider read-only historical proof
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: node coordinator/ci-provider-smoke.mjs
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: al514-provider-proof
+          path: provider-proof.json
+          retention-days: 7
+          if-no-files-found: warn
