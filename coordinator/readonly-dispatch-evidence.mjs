@@ -39,7 +39,12 @@ export async function verifyDispatch({reader,approvedCommit,claimCommit,current,
  const start=Date.parse(steps[0].started_at),end=Date.parse(steps[0].completed_at),log=await reader.log(job.id);
  req(typeof log==='string'&&log.length<=2000000&&Number.isFinite(start)&&Number.isFinite(end)&&start<=end,'BAD_LOG');
  const lines=log.split(/\r?\n/),hits=lines.filter(l=>l.includes(' AL514_DISPATCH_RESULT '));
- req(hits.length===1&&lines.filter(l=>l.endsWith(' Contents: read')).length===1&&!lines.some(l=>/ [A-Za-z]+: write\s*$/.test(l)),'BAD_LOG_SCOPE');
+ const starts=lines.map((l,i)=>l.endsWith(' ##[group]GITHUB_TOKEN Permissions')?i:-1).filter(i=>i>=0);
+ req(starts.length===1,'BAD_LOG_SCOPE');
+ const endGroup=lines.findIndex((l,i)=>i>starts[0]&&l.endsWith(' ##[endgroup]'));
+ req(endGroup>starts[0],'BAD_LOG_SCOPE');
+ const permissions=lines.slice(starts[0]+1,endGroup).map(l=>l.replace(/^\S+ /,''));
+ req(hits.length===1&&permissions.filter(l=>l==='Contents: read').length===1&&permissions.every(l=>/^[A-Za-z]+: read$/.test(l))&&new Set(permissions).size===permissions.length,'BAD_LOG_SCOPE');
  const m=hits[0].match(/^(\S+) AL514_DISPATCH_RESULT (.+)$/);req(m&&Date.parse(m[1])>=start&&Date.parse(m[1])<end+1000,'RESULT_OUTSIDE_STEP');
  const result=fixture(ticket.project,ticket.round),sha256=await hash(result);
  const expected={epoch:EPOCH,ticket_id:ticket.id,base_commit:ticket.base_commit,project:ticket.project,round:ticket.round,input_commit:claimCommit,run_id:runId,run_attempt:1,result,sha256};
