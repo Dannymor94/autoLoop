@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "epoch": "al514-batch-2",
-  "revision": 5,
+  "revision": 7,
   "stopGeneration": 2,
   "stopped": false,
   "projects": [
@@ -12,9 +12,21 @@
       "rounds": [
         {
           "round": 1,
-          "state": "READY",
-          "claim": null,
-          "result": null,
+          "state": "RESULT",
+          "claim": {
+            "input_commit": "39ad430bb348b682928c15735029e6ba2934a9e8",
+            "run_id": 49303442459,
+            "run_attempt": 1
+          },
+          "result": {
+            "value": {
+              "check": "triangular-sum",
+              "project": "autoLoop",
+              "round": 1,
+              "value": 1
+            },
+            "sha256": "c834131647810eb4e7e35406e075336ed300655e0460f0040da34466ffe46025"
+          },
           "receipt": null
         },
         {
