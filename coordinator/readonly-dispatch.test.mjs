@@ -12,7 +12,7 @@ async function fixture(pair=seed(),project='autoLoop',round=1,n=10){
  const context={repository:repo,ref,eventName:'push',actor:'Dannymor94',actorId:129791508,attempt:1,runId:run,commit};
  const event={repository:{full_name:repo},sender:{id:129791508},ref,after:commit,before:base,forced:false,deleted:false,head_commit:{message:'AL514 READONLY DISPATCH '+t.id}};
  const output=await workerRecord({event,context,pair:claimed});
- const h={base,commit,run,job,claimed,t,context,event,output,sourceChanged:false,runCount:1,logPrefix:time+' Contents: read\n',logSuffix:'',runData:{id:run,run_attempt:1,head_sha:commit,head_branch:branch,path:WORKER_PINS[0],actor:{id:129791508},triggering_actor:{id:129791508},repository:{full_name:repo},head_repository:{full_name:repo},event:'push',status:'completed',conclusion:'success'}};
+ const h={base,commit,run,job,claimed,t,context,event,output,sourceChanged:false,runCount:1,logPrefix:time+' ##[group]GITHUB_TOKEN Permissions\n'+time+' Contents: read\n'+time+' Metadata: read\n'+time+' ##[endgroup]\n'+time+' Cache mode: write\n',logSuffix:'',runData:{id:run,run_attempt:1,head_sha:commit,head_branch:branch,path:WORKER_PINS[0],actor:{id:129791508},triggering_actor:{id:129791508},repository:{full_name:repo},head_repository:{full_name:repo},event:'push',status:'completed',conclusion:'success'}};
  h.reader={
   commit:async()=>({sha:commit,parents:[{sha:base}],message:event.head_commit.message}),
   file:async(path,at)=>{if(WORKER_PINS.includes(path))return {sha:h.sourceChanged&&at===commit?sha(8):sha(7),content:'fixed'};assert.ok([base,commit].includes(at));const p=at===base?pair:claimed;return {sha:sha(9),content:JSON.stringify(path==='cloud-batch.json'?p.ledger:p.journal)}},
@@ -39,8 +39,9 @@ test('worker refuses forced push, wrong base, rerun and wrong actor',async()=>{c
 for(const [name,mutate,error] of [
  ['source changed',h=>h.sourceChanged=true,'UNTRUSTED_SOURCE'],['multiple runs',h=>h.runCount=2,'AMBIGUOUS_RUN'],
  ['wrong run attempt',h=>h.runData.run_attempt=2,'BAD_RUN'],['failed run',h=>h.runData.conclusion='failure','BAD_RUN'],
- ['write permission',h=>h.logPrefix+=time+' Issues: write\n','BAD_LOG_SCOPE'],
+ ['write permission',h=>h.logPrefix=h.logPrefix.replace(' ##[endgroup]', ' Issues: write\n'+time+' ##[endgroup]'),'BAD_LOG_SCOPE'],
  ['wrong ticket',h=>h.output.ticket_id='f'.repeat(64),'BAD_RESULT'],['wrong digest',h=>h.output.sha256='f'.repeat(64),'BAD_RESULT'],
+ ['missing permissions group',h=>h.logPrefix=h.logPrefix.replace('GITHUB_TOKEN Permissions','Other group'),'BAD_LOG_SCOPE'],
  ['duplicate result',h=>h.logSuffix='\n'+time+' AL514_DISPATCH_RESULT '+JSON.stringify(h.output),'BAD_LOG_SCOPE']
 ])test(name,async()=>{const h=await fixture();mutate(h);await assert.rejects(h.verify(),new RegExp(error));});
 test('duplicate publication, rollback and changing published ticket rejected',async()=>{const f=await fixture(),proof=await f.verify(),p=await publish(f.claimed,proof);await assert.rejects(publish(p,proof),/TICKET_MISMATCH/);await assert.rejects(validatePair(f.claimed,p));const bad=structuredClone(p);bad.journal.records[0].publication.job_id++;await assert.rejects(validatePair(bad,p),/JOURNAL_HISTORY_CHANGED/);});
