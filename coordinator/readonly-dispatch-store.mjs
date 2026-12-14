@@ -3,12 +3,13 @@
 // updateRef must enforce expectedHead and fast-forward, not an unconditional REST PATCH.
 import {validatePair,reserve,publish,control} from './readonly-dispatch.mjs';
 import {WORKER_PINS,verifyDispatch} from './readonly-dispatch-evidence.mjs';
+import {planDelivered} from './readonly-delivery.mjs';
 const REPO='Dannymor94/autoLoop',BRANCH='smoke/al-514-batch-2';
 const req=(ok,code)=>{if(!ok)throw Error(code)};
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
 const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const files=['README.md','cloud-batch.json','dispatch-journal.json',...WORKER_PINS].sort();
-export function createDispatchStore({provider,reader,approvedCommit,allowWrites=false}){
+export function createDispatchStore({provider,reader,approvedCommit,allowWrites=false,interactiveAuthorizer=null}){
  req(hex(approvedCommit),'APPROVED_COMMIT_REQUIRED');
  async function treeAt(head){
   req(hex(head),'BAD_HEAD');const c=await provider.commit(REPO,head);
@@ -47,6 +48,9 @@ export function createDispatchStore({provider,reader,approvedCommit,allowWrites=
    req(matched.length===1,'OPERATION_NOT_ENABLED');
    message='AL514 READONLY CONTROL '+matched[0].type+(matched[0].project?' '+matched[0].project:'');
   }else throw Error('OPERATION_NOT_ENABLED');
+  await writePair(expectedHead,next,message);
+ }
+ async function writePair(expectedHead,next,message){
   const base=await treeAt(expectedHead);
   const tree=await provider.createTree(REPO,base.tree,[
    {path:'cloud-batch.json',mode:'100644',type:'blob',content:JSON.stringify(next.ledger,null,2)+'\n'},
@@ -57,5 +61,16 @@ export function createDispatchStore({provider,reader,approvedCommit,allowWrites=
   // No force, no retry. Exact readback is performed by commitPair.
   req(await provider.updateRef(REPO,BRANCH,commit,expectedHead,false)===true,'CAS_NOT_CONFIRMED');
  }
- return Object.freeze({read,cas});
+ // A separate opt-in method; generic CAS still rejects ACCEPT. An independent trusted
+ // host authorizer is mandatory, and is never constructed from callback contents.
+ async function acceptDelivered({plan,callbacks}){
+  req(allowWrites===true,'WRITE_DISABLED');req(typeof interactiveAuthorizer==='function'&&reader,'INTERACTIVE_AUTHORIZER_REQUIRED');
+  const current=await read();
+  const next=await planDelivered({current,plan,callbacks,reader,approvedCommit,authorize:interactiveAuthorizer});
+  const live=await read();req(live.head===current.head&&eq(live.pair,current.pair),'CAS_PRECONDITION_CHANGED');
+  let failed=false;try{await writePair(current.head,next,'AL514 READONLY ACCEPT '+plan.digest);}catch{failed=true;}
+  try{const after=await read();if(after.head!==current.head&&eq(after.pair,next))return {status:failed?'RECONCILED':'APPLIED',head:after.head,revision:next.ledger.revision};}catch{}
+  return {status:'RECONCILE_REQUIRED',head:null,revision:null};
+ }
+ return Object.freeze({read,cas,acceptDelivered});
 }
