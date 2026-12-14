@@ -1,0 +1,302 @@
+{
+  "popup.mjs": {
+    "before": "7b2dae465b17ec4eb15b9e27cb2d29ba114294df",
+    "after": "90a5533cfc40349853c72bfaa8f4d7fc9188bd85",
+    "edits": [
+      [
+        42,
+        42,
+        "",
+        ".mjs';\nimport {displayMonitor,countdown,handoffBlock,networkReport} from './monitor-ui"
+      ],
+      [
+        155,
+        155,
+        "",
+        ",statusDirty=false"
+      ],
+      [
+        4638,
+        4638,
+        "",
+        "if(statusDirty){statusDirty=false;void request('STATUS');}"
+      ],
+      [
+        4669,
+        4669,
+        "",
+        "displayMonitor("
+      ],
+      [
+        4683,
+        4683,
+        "",
+        ",Date.now())"
+      ],
+      [
+        5109,
+        5121,
+        "(){const m=s",
+        "S"
+      ],
+      [
+        5124,
+        5137,
+        "e?.monitor;if",
+        "us"
+      ],
+      [
+        5139,
+        5153,
+        "?.fresh&&Date.",
+        ","
+      ],
+      [
+        5156,
+        5178,
+        "()-m.checkedAt>=180000",
+        ""
+      ],
+      [
+        5180,
+        5272,
+        "m.fresh=false;for(const p of m.projects||[])if(!p.disabled&&!m.paused)p.state='UNVERIFIED';}",
+        ""
+      ],
+      [
+        5594,
+        5594,
+        "",
+        "countdown(m?.nextAt,now))$('monitorStatus').textContent+=' · через '+countdown(m.nextAt,now);if("
+      ],
+      [
+        5827,
+        5827,
+        "",
+        ");}\nlet displayedFresh=null;\nfunction drawMonitor(){const now=Date.now(),m=displayMonitor(state?.monitor,now);displayedFresh=m?.fresh??null;drawMonitorStatus(m,now"
+      ],
+      [
+        7755,
+        7755,
+        "",
+        "block=handoffBlock({monitor:m,project:h,consent:$('handoffConsent').checked,busy,diagnostic:state?.report?.phase==='RUNNING'&&state?.compatibility==='CURRENT',now});\n const "
+      ],
+      [
+        8048,
+        8048,
+        "",
+        "block||"
+      ],
+      [
+        8358,
+        8358,
+        "",
+        "!!"
+      ],
+      [
+        8359,
+        8362,
+        "usy",
+        "lock"
+      ],
+      [
+        8497,
+        8497,
+        "",
+        "!!"
+      ],
+      [
+        8498,
+        8501,
+        "usy",
+        "lock"
+      ],
+      [
+        8630,
+        8630,
+        "",
+        "!!"
+      ],
+      [
+        8631,
+        8634,
+        "usy",
+        "lock"
+      ],
+      [
+        9029,
+        9029,
+        "",
+        "{drawMonitor();if(!$('prepare').disabled)void "
+      ],
+      [
+        9131,
+        9131,
+        "",
+        ";}"
+      ],
+      [
+        11627,
+        11627,
+        "",
+        "||changes.ap020_registry"
+      ],
+      [
+        11632,
+        11633,
+        "!",
+        ""
+      ],
+      [
+        11638,
+        11638,
+        "",
+        "statusDirty=true;else "
+      ],
+      [
+        12447,
+        12447,
+        "",
+        "now=Date.now(),"
+      ],
+      [
+        12449,
+        12449,
+        "",
+        "displayMonitor("
+      ],
+      [
+        12463,
+        12463,
+        "",
+        ",now)"
+      ],
+      [
+        12547,
+        12547,
+        "",
+        ",...networkReport(m,state?.report,now)"
+      ],
+      [
+        14054,
+        14054,
+        "",
+        "},250);setInterval(()=>{const now=Date.now(),m=d"
+      ],
+      [
+        14055,
+        14056,
+        "f",
+        "splayMonitor"
+      ],
+      [
+        14071,
+        14072,
+        "?",
+        ",now);if(!m)return;if(m"
+      ],
+      [
+        14078,
+        14081,
+        "&&D",
+        "!==displ"
+      ],
+      [
+        14082,
+        14110,
+        "te.now()-state.monitor.check",
+        "y"
+      ],
+      [
+        14112,
+        14122,
+        "At>=180000",
+        "Fresh"
+      ],
+      [
+        14123,
+        14123,
+        "",
+        "{"
+      ],
+      [
+        14137,
+        14137,
+        "",
+        "return;}drawMonitorStatus(m,now);const block=handoffBlock({monitor:m,project:selectedHandoff(m),consent:$('handoffConsent').checked,busy,diagnostic:state?.report?.phase==='RUNNING'&&state?.compatibility==='CURRENT',now});if(block)$('handoffStatus').textContent=block;"
+      ],
+      [
+        14139,
+        14141,
+        "25",
+        "100"
+      ]
+    ]
+  },
+  "worker.mjs": {
+    "before": "ab373a68066973093db474825bddd32646acd51c",
+    "after": "00e5450143554063350b62298bb25d86fb121284",
+    "edits": [
+      [
+        8945,
+        8945,
+        "",
+        "});await persist(r);return;}if(enabled(await get(MON))){put(r,'D02','SKIP',{reason:'MONITOR_OWNS_NETWORK'"
+      ],
+      [
+        25825,
+        25825,
+        "",
+        "const view=await status();if(epoch!==monitorEpoch||stopping||monitorStopping||!view.monitor?.fresh||!view.monitor?.enabled)throw Error('RECONCILE_REQUIRED');"
+      ],
+      [
+        25844,
+        25845,
+        "a",
+        "vie"
+      ],
+      [
+        25846,
+        25858,
+        "ait status()",
+        ""
+      ]
+    ]
+  },
+  "monitor-ui.mjs": {
+    "before": null,
+    "after": "e6e4fe51f4c3b3f07e86d985c7310823fd44e6a0",
+    "edits": [
+      [
+        0,
+        0,
+        "",
+        "// Pure local presentation. Never performs a network request or grants delivery authority.\nexport function displayMonitor(m,now){\n if(!m)return m;\n const fresh=m.fresh===true&&Number.isFinite(m.checkedAt)&&m.checkedAt<=now&&now-m.checkedAt<180000;\n if(fresh)return m;\n return {...m,fresh:false,identity:null,reserved:false,projects:(m.projects??[]).map(p=>({...p,identity:null,reserved:false,state:p.disabled||p.paused||p.centralPaused||p.centralStopped||m.paused?p.state:'UNVERIFIED'}))};\n}\nexport function countdown(next,now){if(!Number.isFinite(next)||next<=now)return '';const s=Math.ceil((next-now)/1000);return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');}\nexport function handoffBlock({monitor:m,project:p,consent,busy=false,diagnostic=false,now}){\n if(busy)return 'Операция выполняется.';\n if(m?.paused||p?.centralStopped)return 'STOP: подготовка остановлена.';\n if(!m?.enabled)return 'Включи мониторинг очереди.';\n if(m.error==='NETWORK_RECONCILIATION_REQUIRED')return 'Сетевой запрос не завершён однозначно. Нужна сверка; не сбрасывай ограничение.';\n if(p?.disabled||p?.centralPaused||p?.paused)return 'Проект приостановлен.';\n if(diagnostic)return 'Диагностика ещё выполняется.';\n if(!m.fresh){const left=countdown(m.nextAt,now);const cause=m.error==='HTTP_403'?'GitHub отказал в запросе (HTTP 403).':m.error==='HTTP_429'?'GitHub ограничил запросы (HTTP 429).':m.error?'Ошибка обновления: '+m.error+'.':m.checkedAt==null?'Очередь ещё не получена.':'Снимок устарел.';return cause+(left?' Следующий разрешённый запрос через '+left+'.':' Можно один раз проверить очередь.');}\n if(!p?.identity)return 'Нет готового результата этого проекта.';\n if(!p.bound)return 'Привяжи открытый тестовый чат.';\n if(!consent)return 'Подтверди, что открыт нужный тестовый чат.';\n return '';\n}\nexport function networkReport(m,report,now){\n const d=report?.results?.D02,detail=d?.detail,object=detail&&typeof detail==='object'?detail:{};\n const safe={};for(const k of ['reason','http','remaining','limit','resetAt','retryAfterSeconds','retryAfterAt','until','nextAllowedAt','consecutiveRateResponses'])if(typeof object[k]==='number'||(k==='reason'&&typeof object[k]==='string'&&/^[A-Z0-9_]+$/.test(object[k])))safe[k]=object[k];\n if(typeof detail==='string'&&/^[A-Z0-9_]+$/.test(detail))safe.reason=detail;\n return {exportedAt:now,ageMs:Number.isFinite(m.checkedAt)?now-m.checkedAt:null,delayReason:m.delayReason??null,network:m.network??null,diagnosticNetwork:d?{status:d.status,at:report.finished??report.started??null,detail:safe}:null};\n}\n"
+      ]
+    ]
+  },
+  "tests/monitor-ui.test.mjs": {
+    "before": null,
+    "after": "a8598ed213127baeb917767252f72360a6877647",
+    "edits": [
+      [
+        0,
+        0,
+        "",
+        "import {test} from 'node:test';import assert from 'node:assert/strict';\nimport {displayMonitor,countdown,handoffBlock,networkReport} from '../monitor-ui.mjs';\nconst now=1000000,project={alias:'autoLoop',bound:true,state:'RESULT',identity:{round:1},reserved:true};const monitor={enabled:true,paused:false,fresh:true,checkedAt:now-1000,nextAt:now+179000,projects:[project]};\nconst block=(patch={})=>handoffBlock({monitor,project,consent:true,now,...patch});\ntest('consent and binding explain disabled controls',()=>{assert.match(block({consent:false}),/Подтверди/);assert.match(block({project:{...project,bound:false}}),/Привяжи/);assert.equal(block(),'');});\ntest('expired snapshot clears displayed identity without altering stored state',()=>{const m=displayMonitor(monitor,now+180000);assert.equal(m.fresh,false);assert.equal(m.projects[0].identity,null);assert.equal(m.projects[0].state,'UNVERIFIED');assert.equal(monitor.projects[0].state,'RESULT');assert.equal(monitor.fresh,true);});\ntest('freshness expires at exact boundary and future observations fail closed',()=>{assert.equal(displayMonitor(monitor,monitor.checkedAt+180000).fresh,false);assert.equal(displayMonitor(monitor,monitor.checkedAt-1).fresh,false);});\ntest('backoff and HTTP status explain why result cannot be prepared',()=>{assert.match(block({monitor:{...monitor,fresh:false,error:'HTTP_403'}}),/HTTP 403.*2:59/);assert.match(block({monitor:{...monitor,fresh:false,error:'HTTP_429'}}),/HTTP 429/);assert.match(block({monitor:{...monitor,fresh:false,error:null,nextAt:now}}),/устарел.*проверить/);});\ntest('STOP and uncertain network lock retain precedence',()=>{assert.match(block({monitor:{...monitor,paused:true,error:'HTTP_403'}}),/STOP/);assert.match(block({monitor:{...monitor,error:'NETWORK_RECONCILIATION_REQUIRED'}}),/сверка/);});\ntest('countdown is local and zero at deadline',()=>{assert.equal(countdown(now+1,now),'0:01');assert.equal(countdown(now+256000,now),'4:16');assert.equal(countdown(now,now),'');});\ntest('report includes last response and safe diagnostic reason, not route or arbitrary data',()=>{const r=networkReport({...monitor,delayReason:'SHARED_NETWORK_DEADLINE',network:{http:403,reason:'FORBIDDEN_UNCLASSIFIED'}},{finished:now-10,results:{D02:{status:'SKIP',detail:{reason:'BACKOFF',until:now+1000,secret:'never',url:'https://chatgpt.com/private'}}}},now);assert.equal(r.ageMs,1000);assert.equal(r.network.http,403);assert.equal(r.diagnosticNetwork.detail.until,now+1000);assert.ok(!JSON.stringify(r).includes('private'));assert.ok(!JSON.stringify(r).includes('never'));});\n"
+      ]
+    ]
+  },
+  "tests/worker.test.mjs": {
+    "before": "9c1a14620312e72741e859be8132c44aab17945d",
+    "after": "930674ff81d76f0f74074330cfdd64a9c9006b22",
+    "edits": [
+      [
+        19018,
+        19018,
+        "",
+        "\n // Once the shared deadline opens, the diagnostic may not consume the monitor's GET.\n now=db.ap021_network.next+1;const oldNet=clone(db.ap021_network);assert.ok((await req('START',{consent:true,withoutChat:true})).ok);assert.equal(db[KEY].results.D02.detail.reason,'MONITOR_OWNS_NETWORK');assert.deepEqual(db.ap021_network,oldNet);assert.equal(queueReads,beforeWatch+2);await fire();\n "
+      ]
+    ]
+  }
+}
