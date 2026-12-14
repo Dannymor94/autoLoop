@@ -74,6 +74,26 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         assert [p['alias'] for p in report['projects']]==projects
         assert 'https://chatgpt.com/' not in json.dumps(report)
         print('PASS isolated project pause and consolidated route-free report',flush=True)
+        # Reproduce UAT stale snapshot + shared backoff in the actual installed popup.
+        # Test fixture only; no real HTTP request, no change to live queue.
+        saved=sw.evaluate("chrome.storage.local.get(['ap060_batch_observation','ap021_network'])")
+        sw.evaluate("""async()=>{const x=await chrome.storage.local.get(['ap060_batch_observation','ap021_network']);await chrome.storage.local.set({ap060_batch_observation:{...x.ap060_batch_observation,at:Date.now()-181000,next:Date.now()+240000,error:'HTTP_403',meta:{http:403,reason:'FORBIDDEN_UNCLASSIFIED'}},ap021_network:{...x.ap021_network,next:Date.now()+240000}})}""")
+        expect(page.locator('#handoffStatus')).to_contain_text('HTTP 403')
+        expect(page.locator('#handoffStatus')).to_contain_text('Следующий разрешённый запрос через')
+        expect(page.locator('#prepare')).to_be_disabled()
+        expect(page.locator('#queueProjects')).to_contain_text('Нет актуальных данных')
+        assert req(page,'MONITOR_REFRESH')['ok']
+        assert sw.evaluate('globalThis.__smokeReads')==1
+        with page.expect_download() as downloaded:page.locator('#exportBatch').click()
+        downloaded.value.save_as(str(evidence/'backoff-summary.json'))
+        report=json.loads((evidence/'backoff-summary.json').read_text())
+        assert not report['fresh'] and report['network']['http']==403 and report['ageMs']>=180000
+        assert report['delayReason'] and all(p['identity'] is None for p in report['projects'])
+        page.screenshot(path=str(evidence/'backoff.png'),full_page=True)
+        sw.evaluate("async x=>chrome.storage.local.set(x)",saved)
+        expect(page.locator('#queueProjects')).to_contain_text('Готов к выполнению')
+        expect(page.locator('#handoffStatus')).not_to_contain_text('HTTP 403')
+        print('PASS actual popup backoff reason, countdown, report and local refresh without extra GET',flush=True)
         ctx.close()
         ctx,sw,page,base=launch()
         r=req(page,'STATUS')
@@ -87,7 +107,7 @@ with tempfile.TemporaryDirectory() as temp,sync_playwright() as pw:
         r=req(page,'RESUME');assert r['ok'] and not r['config']['paused'] and not r['monitor']['enabled'] and not alarm(sw),r
         assert sw.evaluate("chrome.storage.local.get('oneShotUiSmoke01').then(x=>x.oneShotUiSmoke01)")==legacy
         print('PASS STOP and resume preserve receipt, no automatic monitor restart',flush=True)
-        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':6},indent=2))
+        (evidence/'verdict.json').write_text(json.dumps({'status':'PASS','scope':'REAL_CHROMIUM_SYNTHETIC_NETWORK','browser_version':pw.chromium.executable_path.split('/')[-2],'live_chat':False,'live_cas':False,'groups':7},indent=2))
     finally:ctx.close()
 
     if '--live-read' not in sys.argv[3:]:
