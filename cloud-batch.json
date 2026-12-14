@@ -1,9 +1,9 @@
 {
   "schema": 2,
   "epoch": "al514-batch-2",
-  "revision": 4,
-  "stopGeneration": 1,
-  "stopped": true,
+  "revision": 5,
+  "stopGeneration": 2,
+  "stopped": false,
   "projects": [
     {
       "id": "autoLoop",
