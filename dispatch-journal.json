@@ -1,6 +1,15 @@
 {
   "schema": 1,
   "epoch": "al514-batch-2",
-  "revision": 0,
-  "records": []
+  "revision": 1,
+  "records": [
+    {
+      "id": "1bd74f5762a3037fcf8a5e1af9c1413d699011bffb2a43912cf78ffb0ea40ec6",
+      "base_commit": "682c5b2fbb4a7ce7a4ac6f157a796f13cacce300",
+      "project": "autoLoop",
+      "round": 1,
+      "state": "RESERVED",
+      "publication": null
+    }
+  ]
 }
